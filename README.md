@@ -39,11 +39,11 @@ Drück **K** (die aktuelle Taste steht oben im Menü; änderbar unter Optionen �
 | Konfetti-Party | Konfetti, Totem, Feuerwerk |
 | **Jackpot** (ab 5 Mio) | Ein Spielautomat fällt herunter, der Hebel wird gezogen, die Walzen rattern und stoppen einzeln. Dann JACKPOT mit Glühbirnen, Goldstrahlen und Münzfontänen |
 | **Legendär** (ab 10 Mio) | Herzschlag im Dunkeln, der Bildschirm bekommt Risse, ein Lichtstrahl kommt vom Himmel und eine Krone schlägt ein. Dazu Explosion, Schockwellen, Feuerwerk und kreisende Edelsteine |
-| **Raketenstart** (neu) | Countdown, eine Rakete startet mit Flammen und Rauch und explodiert oben als Feuerwerk mit deinem Namen |
-| **Geldregen** (neu) | Geldscheine und Münzen regnen vom Himmel, der Betrag wird hochgezählt |
-| **Gewitter** (neu) | Dunkler Himmel, Blitze schlagen ein und der Name erscheint im Blitzlicht |
-| **Inferno** (neu) | Flammenwand von unten, Funken und glühender Text |
-| **Schoko-Explosion** (neu) | SchokoBube erscheint, Schokostücke fliegen durch die Gegend und Noten tanzen |
+| **Raketenstart** (neu) | Countdown, eine Rakete startet mit Rauchspur und explodiert oben in einem riesigen Feuerwerk |
+| **Geldregen** (neu) | Hunderte Geldscheine flattern herab und stapeln sich unten, der Betrag steht auf einem goldenen Banner |
+| **Gewitter** (neu) | Sturmwolken, Regen und Blitze, die in den Betrag einschlagen |
+| **Inferno** (neu) | Eine Flammenwand steigt vom Boden auf, dazu Glut, Hitzeflimmern und brennender Text |
+| **Schoko-Explosion** (neu) | Schokolade tropft vom Bildschirmrand und SchokoBube mit Sonnenbrille hüpft ins Bild |
 | **Galaxie** (ab 20 Mio) | Hyperraum-Sprung, ein schwarzes Loch saugt alles ein, dann eine SUPERNOVA mit Regenbogen-Ringen, Glitch-Text „GOTT-MODUS“ und kreisenden Planeten |
 
 Jede Animation kann jeder Stufe zugewiesen werden.
