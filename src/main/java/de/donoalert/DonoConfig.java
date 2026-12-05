@@ -29,6 +29,13 @@ public class DonoConfig {
         public String color;
         public String title;
         public AnimStyle style;
+        public boolean enabled = true;
+        /** Dauer in Sekunden, 0 = automatisch */
+        public float duration = 0;
+        /** Dateiname im Ordner config/donoalert/sounds, leer = kein eigener Sound */
+        public String sound = "";
+        /** Standard-Sounds zusaetzlich zum eigenen Sound abspielen */
+        public boolean keepDefaultSounds = false;
 
         public TierSettings() {}
         public TierSettings(double threshold, String color, String title, AnimStyle style) {
@@ -114,6 +121,8 @@ public class DonoConfig {
             if (t.title == null) t.title = "";
             if (t.style == null) t.style = AnimStyle.NONE;
             if (t.threshold < 0) t.threshold = 0;
+            if (t.sound == null) t.sound = "";
+            t.duration = Mth.clamp(t.duration, 0, 60);
         }
         tiers.sort(java.util.Comparator.comparingDouble(t -> t.threshold));
         if (patterns == null) patterns = new ArrayList<>();
@@ -137,7 +146,7 @@ public class DonoConfig {
     public TierSettings tierFor(double amount) {
         TierSettings best = null;
         for (TierSettings t : tiers) {
-            if (amount >= t.threshold && (best == null || t.threshold >= best.threshold)) best = t;
+            if (t.enabled && amount >= t.threshold && (best == null || t.threshold >= best.threshold)) best = t;
         }
         return best;
     }

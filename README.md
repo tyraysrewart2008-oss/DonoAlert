@@ -8,13 +8,13 @@ Minecraft-Mod für **1.21.11 (Fabric)**. Zeigt eingehende Zahlungen (`/pay`) obe
 
 ## Download
 
-**[DonoAlert-1.3.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.3.0.jar)**
+**[DonoAlert-1.4.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.4.0.jar)**
 
 ## Installation
 
 1. Fabric Loader für 1.21.11 installieren: https://fabricmc.net/use
 2. [Fabric API](https://modrinth.com/mod/fabric-api) für 1.21.11 in den `mods`-Ordner legen.
-3. `DonoAlert-1.3.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
+3. `DonoAlert-1.4.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
 
 ## Einstellungs-Menü
 
@@ -22,6 +22,9 @@ Drück **K** (änderbar unter Optionen › Steuerung › Tastenbelegung › Dono
 
 - **Stufen & Animationen:** beliebig viele Stufen mit **+ Neue Stufe** anlegen und mit ✕ löschen. Für jede Stufe stellst du den Betrag, die Farbe, den Titel und die **Animation** ein. Mit ▶ testest du die Stufe.
 - **Farbwähler:** ein Farbfeld (oben links weiß, oben rechts die volle Farbe, unten schwarz) mit Farbton-Leiste, Hex-Eingabe, Palette und Regenbogen-Schalter.
+- **Pro Stufe außerdem:** an/aus-Schalter (✔/✕), **Dauer** in Sekunden (leer = automatisch) und ein **eigener Sound** (♪).
+- **Eigene Sounds:** Klick auf ♪ und zieh eine `.mp3`, `.ogg` oder `.wav` Datei ins Minecraft-Fenster. Die Dateien liegen danach in `config/donoalert/sounds`. Mit „Standard-Sounds dazu“ laufen die eingebauten Sounds zusätzlich.
+- **Socials:** Twitch und TikTok von SchokoBube.
 - **Allgemein:** Sounds, Lautstärke, Anzeigedauer, Animationsgröße, Position, Blitz, Totem, Session-Summe, Währung und Debug-Modus.
 
 ## Animationen

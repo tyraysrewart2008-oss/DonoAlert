@@ -87,7 +87,8 @@ public final class AlertRenderer {
         DonoConfig cfg = DonoAlertClient.config;
         long now = System.currentTimeMillis();
         sessionTotal += d.amount();
-        long dur = (long) (cfg.toastSeconds * 1000) + d.style().ordinal() * 1500L;
+        long dur = d.tier().duration > 0 ? (long) (d.tier().duration * 1000)
+                : (long) (cfg.toastSeconds * 1000) + d.style().ordinal() * 1500L;
         toasts.add(new Toast(d, now, dur));
         while (toasts.size() > Math.max(1, cfg.maxToasts)) toasts.remove(0);
         if (d.style().isBig()) bigQueue.add(d);
@@ -137,8 +138,21 @@ public final class AlertRenderer {
         DonoConfig.TierSettings tier = d.tier();
         boolean rb = tier.isRainbow();
         int base = tier.color(0) & 0xFFFFFF;
-        Big b = new Big(d, now, d.style().durationMs);
-        b.amountText = DonationParser.format(d.amount(), DonoAlertClient.config);
+        String amountText = DonationParser.format(d.amount(), DonoAlertClient.config);
+        long duration = d.style().durationMs;
+        if (tier.duration > 0) {
+            // Mindestdauer, damit der Hoehepunkt noch zu sehen ist
+            float min = switch (d.style()) {
+                case JACKPOT -> jackpotHit(amountText) + 1.5f;
+                case LEGEND -> 3.8f;
+                case GALAXY -> 5.8f;
+                case PARTY -> 2f;
+                default -> 1.5f;
+            };
+            duration = (long) (Math.max(min, tier.duration) * 1000);
+        }
+        Big b = new Big(d, now, duration);
+        b.amountText = amountText;
         switch (d.style()) {
             case BURST -> burst(b, 0.5f, 0.36f, 0f, 70, 80, 300, rb, base, 0.45f, 3f);
             case PARTY -> {

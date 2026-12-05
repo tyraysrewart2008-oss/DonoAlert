@@ -22,7 +22,7 @@ import java.util.function.DoubleFunction;
 
 public class DonoConfigScreen extends Screen {
     static final String MOD_TITLE = "SchokoBube's Payment Mod";
-    static final String VERSION = "v1.3.0";
+    static final String VERSION = "v1.4.0";
 
     // Schoko-Farben
     static final int GOLD = 0xFFE8B04A, GOLD_LIGHT = 0xFFFFE3A0, CREAM = 0xFFF5E6C8, MUTED = 0xFFB89A78;
@@ -85,7 +85,8 @@ public class DonoConfigScreen extends Screen {
 
     private DonoConfig cfg() { return DonoAlertClient.config; }
 
-    private int x0() { return width / 2 - 196; }
+    private int x0() { return width / 2 - 208; }
+    private static final int ROW_W = 416;
 
     // =====================================================================================
     // Aufbau
@@ -95,12 +96,17 @@ public class DonoConfigScreen extends Screen {
     protected void init() {
         rows.clear();
         int cx = width / 2;
-        addRenderableWidget(Button.builder(Component.literal(tab == 0 ? "§6§l★ Stufen & Animationen" : "Stufen & Animationen"), b -> switchTab(0))
-                .bounds(cx - 152, 44, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal(tab == 1 ? "§6§l★ Allgemein" : "Allgemein"), b -> switchTab(1))
-                .bounds(cx + 2, 44, 150, 20).build());
+        String[] tabs = {"Stufen & Animationen", "Allgemein", "Socials"};
+        int[] tw = {150, 100, 100};
+        int tx = cx - (150 + 100 + 100 + 8) / 2;
+        for (int i = 0; i < tabs.length; i++) {
+            int idx = i;
+            addRenderableWidget(Button.builder(Component.literal(tab == i ? "§6§l★ " + tabs[i] : tabs[i]), b -> switchTab(idx))
+                    .bounds(tx, 44, tw[i], 20).build());
+            tx += tw[i] + 4;
+        }
 
-        if (tab == 0) initTiers(); else initGeneral();
+        if (tab == 0) initTiers(); else if (tab == 1) initGeneral(); else initSocials();
 
         int by = height - 26;
         addRenderableWidget(Button.builder(Component.literal("▶ Demo"), b -> {
@@ -140,7 +146,14 @@ public class DonoConfigScreen extends Screen {
         for (int idx = scroll; idx < Math.min(tiers.size(), scroll + visibleRows); idx++) {
             DonoConfig.TierSettings ts = tiers.get(idx);
 
-            EditBox th = new EditBox(font, x0 + 6, y + 3, 68, 16, Component.literal("Ab Betrag"));
+            addRenderableWidget(Button.builder(Component.literal(ts.enabled ? "§a✔" : "§c✕"), b -> {
+                ts.enabled = !ts.enabled;
+                save();
+                rebuildWidgets();
+            }).tooltip(Tooltip.create(Component.literal(ts.enabled ? "Stufe ist AN (klicken zum Ausschalten)" : "Stufe ist AUS (klicken zum Einschalten)\nSpenden in diesem Bereich nutzen dann die nächstkleinere Stufe.")))
+                    .bounds(x0 + 2, y + 2, 20, 18).build());
+
+            EditBox th = new EditBox(font, x0 + 26, y + 3, 58, 16, Component.literal("Ab Betrag"));
             th.setMaxLength(20);
             th.setValue(plain(ts.threshold));
             th.setTooltip(Tooltip.create(Component.literal("Ab diesem Betrag kommt diese Stufe.\nAuch 5k, 1.5m oder 10mio möglich.")));
@@ -154,9 +167,9 @@ public class DonoConfigScreen extends Screen {
                 save();
                 minecraft.setScreen(new ColorPickerScreen(this, ts.color, c -> { ts.color = c; save(); }));
             }).tooltip(Tooltip.create(Component.literal("Klicken, um die Farbe zu wählen")))
-                    .bounds(x0 + 78, y + 2, 40, 18).build());
+                    .bounds(x0 + 88, y + 2, 30, 18).build());
 
-            EditBox title = new EditBox(font, x0 + 122, y + 3, 106, 16, Component.literal("Titel"));
+            EditBox title = new EditBox(font, x0 + 122, y + 3, 88, 16, Component.literal("Titel"));
             title.setMaxLength(40);
             title.setValue(ts.title);
             title.setHint(Component.literal("§8Titel..."));
@@ -166,16 +179,37 @@ public class DonoConfigScreen extends Screen {
 
             addRenderableWidget(CycleButton.builder(AnimStyle::component, ts.style)
                     .withValues(AnimStyle.values())
-                    .withTooltip(s -> Tooltip.create(Component.literal(describe(s))))
+                    .withTooltip(st -> Tooltip.create(Component.literal(describe(st))))
                     .displayOnlyValue()
-                    .create(x0 + 232, y + 2, 94, 18, Component.literal("Animation"), (b, v) -> ts.style = v));
+                    .create(x0 + 214, y + 2, 84, 18, Component.literal("Animation"), (b, v) -> ts.style = v));
+
+            EditBox dur = new EditBox(font, x0 + 302, y + 3, 34, 16, Component.literal("Dauer"));
+            dur.setMaxLength(4);
+            dur.setValue(ts.duration > 0 ? plain(ts.duration) : "");
+            dur.setHint(Component.literal("§8auto"));
+            dur.setTooltip(Tooltip.create(Component.literal("Wie lange diese Spende angezeigt wird (Sekunden).\nLeer = automatisch. Maximal 60.")));
+            dur.setResponder(v -> {
+                if (v.isBlank()) { ts.duration = 0; dur.setTextColor(0xFFE0E0E0); return; }
+                try {
+                    ts.duration = Mth.clamp(Float.parseFloat(v.replace(',', '.')), 0, 60);
+                    dur.setTextColor(0xFFE0E0E0);
+                } catch (Exception e) { dur.setTextColor(0xFFFF5555); }
+            });
+            addRenderableWidget(dur);
+
+            boolean hasSound = CustomSounds.exists(ts.sound);
+            addRenderableWidget(Button.builder(Component.literal(hasSound ? "§d♪" : "§7♪"), b -> {
+                save();
+                minecraft.setScreen(new SoundPickerScreen(this, ts));
+            }).tooltip(Tooltip.create(Component.literal(hasSound ? "Eigener Sound: " + ts.sound + "\nKlicken zum Ändern" : "Eigenen Sound hochladen / wählen")))
+                    .bounds(x0 + 340, y + 2, 24, 18).build());
 
             addRenderableWidget(Button.builder(Component.literal("▶"), b -> {
                 save();
                 onClose();
                 DonoAlertClient.trigger("TestSpieler", Math.max(1, ts.threshold));
-            }).tooltip(Tooltip.create(Component.literal("Diese Stufe testen")))
-                    .bounds(x0 + 330, y + 2, 28, 18).build());
+            }).tooltip(Tooltip.create(Component.literal(ts.enabled ? "Diese Stufe testen" : "Stufe ist aus - zum Testen erst einschalten")))
+                    .bounds(x0 + 368, y + 2, 22, 18).build()).active = ts.enabled;
 
             Button del = addRenderableWidget(Button.builder(Component.literal("§c✕"), b -> {
                 if (cfg().tiers.size() > 1) {
@@ -185,7 +219,7 @@ public class DonoConfigScreen extends Screen {
                     showStatus("Stufe gelöscht");
                 }
             }).tooltip(Tooltip.create(Component.literal("Stufe löschen")))
-                    .bounds(x0 + 362, y + 2, 28, 18).build());
+                    .bounds(x0 + 394, y + 2, 22, 18).build());
             del.active = tiers.size() > 1;
 
             rows.add(new RowInfo(ts, y, colorBtn));
@@ -288,6 +322,58 @@ public class DonoConfigScreen extends Screen {
         }).bounds(rx, y, w, 20).build());
     }
 
+    // ------------------------------------------------------------------ Tab: Socials
+
+    private int socialCardY(int i) { return 84 + i * 62; }
+    private int socialCardX() { return width / 2 - 150; }
+
+    private void initSocials() {
+        int x = socialCardX();
+        addRenderableWidget(Button.builder(Component.literal("§d▶ Twitch öffnen"), b -> ConfirmLinkScreen.confirmLinkNow(this, TWITCH_URL))
+                .bounds(x + 190, socialCardY(0) + 17, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("§b▶ TikTok öffnen"), b -> ConfirmLinkScreen.confirmLinkNow(this, TIKTOK_URL))
+                .bounds(x + 190, socialCardY(1) + 17, 100, 20).build());
+    }
+
+    private void renderSocials(GuiGraphics g, int mx, int my, float t) {
+        int x = socialCardX();
+        String[][] data = {
+                {"Twitch", "twitch.tv/schokobubbe", "Live-Streams & Clips"},
+                {"TikTok", "@schokobube", "Kurze Videos"}
+        };
+        int[] colors = {0xFF9146FF, 0xFF25F4EE};
+        for (int i = 0; i < 2; i++) {
+            int y = socialCardY(i);
+            float in = AlertRenderer.easeOutBack(AlertRenderer.clamp(((System.currentTimeMillis() - tabTime) / 1000f - i * 0.12f) / 0.45f));
+            int off = (int) ((1 - in) * -40);
+            boolean hover = inRect(mx, my, x, y, 300, 54);
+            int glow = AlertRenderer.argb(hover ? 0.9f : 0.45f + 0.2f * (float) Math.sin(t * 3 + i), colors[i] & 0xFFFFFF);
+            g.fill(x - 2 + off, y - 2, x + 302 + off, y + 56, glow);
+            g.fillGradient(x + off, y, x + 300 + off, y + 54, 0xF02A1A0E, 0xF0160D06);
+            // grosses Logo
+            var pose = g.pose();
+            pose.pushMatrix();
+            pose.translate(x + 30 + off, y + 27 + (float) Math.sin(t * 2.5f + i) * 2);
+            pose.scale(2f, 2f);
+            int h = ICON / 2;
+            g.fill(-h, -h, h, h, i == 0 ? 0xFF9146FF : 0xFF111111);
+            if (i == 0) {
+                drawPixels(g, TWITCH_ICON, -5, -5, 0xFFFFFFFF);
+                drawPixelsOnly(g, TWITCH_ICON, -5, -5, 0xFF9146FF);
+            } else {
+                drawPixels(g, TIKTOK_ICON, -7, -7, 0xFF25F4EE);
+                drawPixels(g, TIKTOK_ICON, -5, -5, 0xFFFE2C55);
+                drawPixels(g, TIKTOK_ICON, -6, -6, 0xFFFFFFFF);
+            }
+            pose.popMatrix();
+            g.drawString(font, "§l" + data[i][0], x + 62 + off, y + 10, colors[i], true);
+            g.drawString(font, data[i][1], x + 62 + off, y + 23, CREAM, false);
+            g.drawString(font, data[i][2], x + 62 + off, y + 36, MUTED, false);
+        }
+        g.drawCenteredString(font, "Folge SchokoBube für mehr! ♥", width / 2, socialCardY(2) + 4,
+                0xFF000000 | AlertRenderer.lerpRgb(GOLD & 0xFFFFFF, 0xFF5FD2, 0.5f + 0.5f * (float) Math.sin(t * 2)));
+    }
+
     private void resetGeneral() {
         DonoConfig d = new DonoConfig();
         DonoConfig c = cfg();
@@ -305,22 +391,69 @@ public class DonoConfigScreen extends Screen {
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
         float t = System.currentTimeMillis() / 1000f;
         g.fillGradient(0, 0, width, height, BG_TOP, BG_BOTTOM);
-        // Schoko-Tafel-Muster
-        int tile = 28;
-        for (int x = 0; x < width; x += tile) {
-            for (int y = 70; y < height; y += tile) {
-                g.fill(x + 1, y + 1, x + tile - 1, y + tile - 1, 0x10FFFFFF);
-                g.fill(x + 2, y + tile - 3, x + tile - 1, y + tile - 1, 0x18000000);
+
+        // wandernde Lichtflecken (Karamell/Gold)
+        for (int i = 0; i < 3; i++) {
+            float bx = width * (0.5f + 0.4f * (float) Math.sin(t * 0.13f + i * 2.1f));
+            float by = height * (0.55f + 0.35f * (float) Math.cos(t * 0.11f + i * 1.7f));
+            int col = i == 1 ? 0x8A4A1C : 0xC8902A;
+            for (int r = 6; r > 0; r--) {
+                int rad = r * 22;
+                g.fill((int) bx - rad, (int) by - rad / 2, (int) bx + rad, (int) by + rad / 2, AlertRenderer.argb(0.025f, col));
             }
         }
+
+        // Schoko-Tafel-Muster, das langsam schraeg wandert
+        int tile = 28;
+        int ox = (int) ((t * 6) % tile), oy = (int) ((t * 4) % tile);
+        for (int x = -tile; x < width + tile; x += tile) {
+            for (int y = 42 - tile; y < height + tile; y += tile) {
+                int px = x + ox, py = y + oy;
+                if (py + tile < 42) continue;
+                int top = Math.max(42, py + 1);
+                g.fill(px + 1, top, px + tile - 1, py + tile - 1, 0x0CFFFFFF);
+                if (py + tile - 3 > 42) g.fill(px + 2, Math.max(42, py + tile - 3), px + tile - 1, py + tile - 1, 0x16000000);
+            }
+        }
+
+        // schwebende, sich drehende Schoko-Stueckchen
+        var pose = g.pose();
+        for (int i = 0; i < 10; i++) {
+            float speed = 6 + (i * 23 % 9);
+            float y = height + 20 - ((t * speed + i * 113) % (height + 40));
+            float x = (i * 151 % Math.max(1, width)) + (float) Math.sin(t * 0.7f + i) * 14;
+            if (y < 44) continue;
+            pose.pushMatrix();
+            pose.translate(x, y);
+            pose.rotate(t * (0.3f + i * 0.05f) * (i % 2 == 0 ? 1 : -1));
+            int s = 4 + i % 4;
+            g.fill(-s, -s, s, s, 0x50201008);
+            g.fill(-s + 1, -s + 1, s - 1, s - 1, 0x506B3A1C);
+            g.fill(-s + 1, -s + 1, 0, 0, 0x30A0623A);
+            pose.popMatrix();
+        }
+
         // schwebende Muenzen
         for (int i = 0; i < 18; i++) {
             float speed = 8 + (i * 37 % 13);
             float y = height - ((t * speed + i * 71) % (height + 20));
             float x = (i * 97 % Math.max(1, width)) + (float) Math.sin(t + i) * 6;
+            if (y < 44) continue;
             int a = 0x30 + (i * 13 % 0x30);
             g.drawString(font, "$", (int) x, (int) y, (a << 24) | 0xFFD700, false);
         }
+
+        // Funkeln
+        for (int i = 0; i < 24; i++) {
+            float ph = (t * 0.8f + i * 0.37f) % 1f;
+            float a = (float) Math.sin(ph * Math.PI);
+            int sx = (int) ((i * 211 + (int) (t * 0.8f + i * 0.37f) * 97) % Math.max(1, width));
+            int sy = 46 + (int) ((i * 137 + (int) (t * 0.8f + i * 0.37f) * 53) % Math.max(1, height - 46));
+            int c = AlertRenderer.argb(a * 0.7f, 0xFFF0B0);
+            g.fill(sx, sy - 1, sx + 1, sy + 2, c);
+            g.fill(sx - 1, sy, sx + 2, sy + 1, c);
+        }
+
         // Kopfbereich
         g.fillGradient(0, 0, width, 40, 0xFF120A05, 0xFF24160C);
         g.fill(0, 40, width, 41, GOLD);
@@ -341,7 +474,8 @@ public class DonoConfigScreen extends Screen {
         drawSocials(g, mouseX, mouseY, t, open);
 
         if (tab == 0) renderTierCards(g, t);
-        else renderGeneralCard(g);
+        else if (tab == 1) renderGeneralCard(g);
+        else renderSocials(g, mouseX, mouseY, t);
 
         super.render(g, mouseX, mouseY, delta);
 
@@ -349,7 +483,7 @@ public class DonoConfigScreen extends Screen {
             // Farbfelder auf die Farb-Knoepfe
             for (RowInfo r : rows) {
                 Button b = r.colorButton();
-                int c = r.tier().color(t);
+                int c = r.tier().enabled ? r.tier().color(t) : 0xFF555555;
                 g.fill(b.getX() + 4, b.getY() + 4, b.getX() + b.getWidth() - 4, b.getY() + b.getHeight() - 4, 0xFF000000);
                 g.fill(b.getX() + 5, b.getY() + 5, b.getX() + b.getWidth() - 5, b.getY() + b.getHeight() - 5, c);
             }
@@ -490,19 +624,24 @@ public class DonoConfigScreen extends Screen {
 
     private void renderTierCards(GuiGraphics g, float t) {
         int x0 = x0();
-        int right = x0 + 392;
+        int right = x0 + ROW_W;
         // Spaltenkoepfe
-        g.drawString(font, "ab Betrag", x0 + 6, LIST_TOP - 12, GOLD_LIGHT, true);
-        g.drawString(font, "Farbe", x0 + 82, LIST_TOP - 12, GOLD_LIGHT, true);
-        g.drawString(font, "Titel", x0 + 122, LIST_TOP - 12, GOLD_LIGHT, true);
-        g.drawString(font, "Animation", x0 + 232, LIST_TOP - 12, GOLD_LIGHT, true);
-        g.drawString(font, "Test", x0 + 331, LIST_TOP - 12, GOLD_LIGHT, true);
+        int hy = LIST_TOP - 12;
+        g.drawString(font, "An", x0 + 5, hy, GOLD_LIGHT, true);
+        g.drawString(font, "ab Betrag", x0 + 26, hy, GOLD_LIGHT, true);
+        g.drawString(font, "Farbe", x0 + 89, hy, GOLD_LIGHT, true);
+        g.drawString(font, "Titel", x0 + 122, hy, GOLD_LIGHT, true);
+        g.drawString(font, "Animation", x0 + 214, hy, GOLD_LIGHT, true);
+        g.drawString(font, "Dauer", x0 + 302, hy, GOLD_LIGHT, true);
+        g.drawString(font, "Sound", x0 + 339, hy, GOLD_LIGHT, true);
+        g.drawString(font, "Test", x0 + 368, hy, GOLD_LIGHT, true);
 
         int i = 0;
         for (RowInfo r : rows) {
             int y = r.y();
             int c = r.tier().color(t);
             g.fill(x0 - 2, y, right + 2, y + ROW_H - 2, i % 2 == 0 ? CARD : CARD_DARK);
+            if (!r.tier().enabled) g.fill(x0 - 2, y, right + 2, y + ROW_H - 2, 0x90000000);
             int barW = 2 + (int) (1.5f + 1.5f * (float) Math.sin(t * 4 + i));
             g.fill(x0 - 2, y, x0 - 2 + barW, y + ROW_H - 2, c);
             // Glanz, der ueber die Karten wandert

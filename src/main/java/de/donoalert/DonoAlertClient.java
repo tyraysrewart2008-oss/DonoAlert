@@ -100,6 +100,7 @@ public class DonoAlertClient implements ClientModInitializer {
                         .then(literal("reset").executes(ctx -> {
                             RENDERER.sessionTotal = 0;
                             RENDERER.clear();
+                            CustomSounds.stopAll();
                             ctx.getSource().sendFeedback(Component.literal("[DonoAlert] Session zurueckgesetzt").withStyle(ChatFormatting.GREEN));
                             return 1;
                         }))
@@ -157,11 +158,33 @@ public class DonoAlertClient implements ClientModInitializer {
         trigger(player, amount);
     }
 
+    /** Wenn true, werden die eingebauten Sounds stumm geschaltet (eigener Sound laeuft). */
+    private static boolean muteDefaults = false;
+
+    private static boolean hasCustomSound(DonoConfig.TierSettings t) {
+        return t.sound != null && !t.sound.isBlank() && CustomSounds.exists(t.sound);
+    }
+
+    private static void playCustom(DonoConfig.TierSettings t) {
+        if (config.sounds && hasCustomSound(t)) CustomSounds.play(t.sound, config.volume);
+    }
+
     public static void trigger(String player, double amount) {
         DonoConfig.TierSettings tier = config.tierFor(amount);
         if (tier == null) return;
         Donation d = new Donation(player, amount, tier);
         RENDERER.add(d);
+        if (d.style().isBig()) return; // Sound kommt, wenn die grosse Animation startet
+        playCustom(tier);
+        muteDefaults = hasCustomSound(tier) && !tier.keepDefaultSounds;
+        try {
+            playSmallSounds(d);
+        } finally {
+            muteDefaults = false;
+        }
+    }
+
+    private static void playSmallSounds(Donation d) {
         switch (d.style()) {
             case NONE -> {
                 sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.2f, 0.8f);
@@ -178,6 +201,16 @@ public class DonoAlertClient implements ClientModInitializer {
 
     /** Wird vom Renderer aufgerufen, wenn eine grosse Animation tatsaechlich startet. */
     static void onBigStart(Donation d, String amountText) {
+        playCustom(d.tier());
+        muteDefaults = hasCustomSound(d.tier()) && !d.tier().keepDefaultSounds;
+        try {
+            playBigSounds(d, amountText);
+        } finally {
+            muteDefaults = false;
+        }
+    }
+
+    private static void playBigSounds(Donation d, String amountText) {
         Minecraft mc = Minecraft.getInstance();
         switch (d.style()) {
             case GALAXY -> galaxySounds(mc);
@@ -327,11 +360,16 @@ public class DonoAlertClient implements ClientModInitializer {
     }
 
     static void schedule(long delayMs, Runnable r) {
-        SCHEDULED.add(new Scheduled(System.currentTimeMillis() + delayMs, r));
+        boolean muted = muteDefaults;
+        SCHEDULED.add(new Scheduled(System.currentTimeMillis() + delayMs, () -> {
+            boolean prev = muteDefaults;
+            muteDefaults = muted;
+            try { r.run(); } finally { muteDefaults = prev; }
+        }));
     }
 
     static void sound(SoundEvent event, float pitch, float volume) {
-        if (!config.sounds) return;
+        if (!config.sounds || muteDefaults) return;
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, volume * config.volume));
     }
 }
