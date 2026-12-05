@@ -3,22 +3,39 @@ package de.donoalert;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.util.Mth;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class DonoConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("donoalert.json");
 
+    public static final String RAINBOW = "rainbow";
+
     /** Hinweise fuer dich (werden nicht ausgewertet). */
     public List<String> _info = List.of(
+            "Am einfachsten stellst du alles ingame im Menue ein (Taste unter Optionen > Steuerung > DonoAlert, Standard: K).",
             "patterns: {player} = Name des Spielers, {amount} = Betrag. Der Rest ist normaler Text.",
-            "Mit 'regex:' am Anfang kannst du einen eigenen Regex mit (?<player>...) und (?<amount>...) schreiben.",
-            "Ingame: /donoalert debug  -> zeigt dir jede Server-Nachricht, damit du das Format siehst.",
-            "Ingame: /donoalert reload -> laedt diese Datei neu. /donoalert test 100k -> Test-Animation.");
+            "Farben: #RRGGBB oder 'rainbow'.",
+            "/donoalert debug zeigt jede Server-Nachricht, /donoalert reload laedt diese Datei neu.");
+
+    public static class TierSettings {
+        public double threshold;
+        public String color;
+        public String title;
+
+        public TierSettings() {}
+        public TierSettings(double threshold, String color, String title) {
+            this.threshold = threshold; this.color = color; this.title = title;
+        }
+    }
+
+    public List<TierSettings> tiers = defaultTiers();
 
     public List<String> patterns = new ArrayList<>(List.of(
             "{player} hat dir {amount} gezahlt",
@@ -42,26 +59,34 @@ public class DonoConfig {
     /** Erlaubter Text VOR der Nachricht (z.B. "[Money] " oder "» "). Schuetzt vor Fake-Nachrichten im Chat. */
     public String allowedPrefixRegex = "[^A-Za-z0-9]{0,8}(?:\\[[^\\]]{1,24}\\][^A-Za-z0-9]{0,4})?";
 
-    public double minAmount = 1;
-    public double mediumThreshold = 10_000;
-    public double bigThreshold = 100_000;
-    public double megaThreshold = 1_000_000;
-
     public float toastSeconds = 5f;
     public int maxToasts = 5;
+    public boolean toastsLeft = false;
+    public float animationScale = 1.0f;
     public boolean sounds = true;
     public float volume = 1.0f;
+    public boolean screenFlash = true;
     public String currency = "$";
     public boolean currencyBeforeAmount = false;
     public boolean showSessionTotal = true;
-    public boolean totemAnimationForMega = true;
+    public boolean totemAnimation = true;
     public boolean debug = false;
+
+    public static List<TierSettings> defaultTiers() {
+        return new ArrayList<>(List.of(
+                new TierSettings(1, "#55FF77", ""),
+                new TierSettings(10_000, "#FFD23F", ""),
+                new TierSettings(100_000, "#FF8C1A", "GROSSE SPENDE!"),
+                new TierSettings(1_000_000, RAINBOW, "MEGA SPENDE!!!"),
+                new TierSettings(5_000_000, "#FFD700", "ULTRA SPENDE!!!"),
+                new TierSettings(10_000_000, RAINBOW, "LEGENDÄRE SPENDE!!!")));
+    }
 
     public static DonoConfig load() {
         try {
             if (Files.exists(FILE)) {
                 DonoConfig c = GSON.fromJson(Files.readString(FILE), DonoConfig.class);
-                if (c != null) { c.save(); return c; }
+                if (c != null) { c.validate(); c.save(); return c; }
             }
         } catch (Exception e) {
             DonoAlertClient.LOG.error("[DonoAlert] Konnte Config nicht lesen, nutze Standard", e);
@@ -69,6 +94,22 @@ public class DonoConfig {
         DonoConfig c = new DonoConfig();
         c.save();
         return c;
+    }
+
+    public void validate() {
+        if (tiers == null || tiers.size() != Donation.Tier.values().length) tiers = defaultTiers();
+        List<TierSettings> def = defaultTiers();
+        for (int i = 0; i < tiers.size(); i++) {
+            TierSettings t = tiers.get(i);
+            if (t == null) { tiers.set(i, def.get(i)); continue; }
+            if (t.color == null) t.color = def.get(i).color;
+            if (t.title == null) t.title = def.get(i).title;
+        }
+        if (patterns == null) patterns = new ArrayList<>();
+        if (currency == null) currency = "$";
+        animationScale = Mth.clamp(animationScale, 0.5f, 1.5f);
+        volume = Mth.clamp(volume, 0f, 1f);
+        toastSeconds = Mth.clamp(toastSeconds, 1f, 30f);
     }
 
     public void save() {
@@ -80,10 +121,44 @@ public class DonoConfig {
         }
     }
 
+    public TierSettings tier(Donation.Tier t) { return tiers.get(t.ordinal()); }
+
+    public double minAmount() { return tiers.get(0).threshold; }
+
+    /** @return hoechste Stufe, deren Grenze erreicht ist, oder null wenn unter der kleinsten. */
     public Donation.Tier tierFor(double amount) {
-        if (amount >= megaThreshold) return Donation.Tier.MEGA;
-        if (amount >= bigThreshold) return Donation.Tier.BIG;
-        if (amount >= mediumThreshold) return Donation.Tier.MEDIUM;
-        return Donation.Tier.SMALL;
+        Donation.Tier best = null;
+        for (Donation.Tier t : Donation.Tier.values()) {
+            if (amount >= tier(t).threshold) best = t;
+        }
+        return best;
+    }
+
+    public boolean isRainbow(Donation.Tier t) { return RAINBOW.equalsIgnoreCase(tier(t).color.trim()); }
+
+    /** Farbe als ARGB; bei "rainbow" abhaengig von der Zeit. */
+    public int color(Donation.Tier t, float timeSeconds) {
+        return parseColor(tier(t).color, timeSeconds);
+    }
+
+    public static int parseColor(String s, float timeSeconds) {
+        if (s == null) return 0xFFFFFFFF;
+        String c = s.trim();
+        if (c.equalsIgnoreCase(RAINBOW)) return 0xFF000000 | (Mth.hsvToRgb((timeSeconds * 0.6f) % 1f, 0.8f, 1f) & 0xFFFFFF);
+        Integer rgb = tryParseHex(c);
+        return 0xFF000000 | (rgb == null ? 0xFFFFFF : rgb);
+    }
+
+    public static Integer tryParseHex(String s) {
+        String c = s.trim().toLowerCase(Locale.ROOT);
+        if (c.startsWith("#")) c = c.substring(1);
+        if (c.startsWith("0x")) c = c.substring(2);
+        if (c.length() == 3) c = "" + c.charAt(0) + c.charAt(0) + c.charAt(1) + c.charAt(1) + c.charAt(2) + c.charAt(2);
+        if (c.length() != 6) return null;
+        try { return Integer.parseInt(c, 16); } catch (NumberFormatException e) { return null; }
+    }
+
+    public static boolean isValidColor(String s) {
+        return s != null && (s.trim().equalsIgnoreCase(RAINBOW) || tryParseHex(s) != null);
     }
 }

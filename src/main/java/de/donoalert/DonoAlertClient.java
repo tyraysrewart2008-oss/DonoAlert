@@ -6,9 +6,12 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.ChatFormatting;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.particles.ParticleTypes;
@@ -18,6 +21,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,6 +41,8 @@ public class DonoAlertClient implements ClientModInitializer {
     private record Scheduled(long at, Runnable action) {}
     private static final List<Scheduled> SCHEDULED = new ArrayList<>();
 
+    private static KeyMapping menuKey;
+    private static boolean openMenuNextTick = false;
     private static String lastKey = "";
     private static long lastTime = 0;
 
@@ -49,7 +55,17 @@ public class DonoAlertClient implements ClientModInitializer {
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("donoalert", "alerts"), RENDERER::render);
 
+        KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("donoalert", "main"));
+        menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.donoalert.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, category));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (menuKey.consumeClick()) {
+                if (client.screen == null) client.setScreen(new DonoConfigScreen(null));
+            }
+            if (openMenuNextTick) {
+                openMenuNextTick = false;
+                client.setScreen(new DonoConfigScreen(null));
+            }
             long now = System.currentTimeMillis();
             List<Runnable> due = new ArrayList<>();
             for (Iterator<Scheduled> it = SCHEDULED.iterator(); it.hasNext(); ) {
@@ -61,18 +77,14 @@ public class DonoAlertClient implements ClientModInitializer {
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
                 literal("donoalert")
+                        .executes(ctx -> { openMenuNextTick = true; return 1; })
+                        .then(literal("menu").executes(ctx -> { openMenuNextTick = true; return 1; }))
                         .then(literal("test")
                                 .then(argument("betrag", StringArgumentType.word())
                                         .executes(ctx -> test(ctx, "TestSpieler"))
                                         .then(argument("name", StringArgumentType.word())
                                                 .executes(ctx -> test(ctx, StringArgumentType.getString(ctx, "name"))))))
-                        .then(literal("demo").executes(ctx -> {
-                            schedule(0, () -> trigger("Kleiner_Fan", 500));
-                            schedule(1500, () -> trigger("Unterstuetzer", 25_000));
-                            schedule(3000, () -> trigger("Grosszuegig", 150_000));
-                            schedule(8500, () -> trigger("Millionaer", 2_500_000));
-                            return 1;
-                        }))
+                        .then(literal("demo").executes(ctx -> { playDemo(); return 1; }))
                         .then(literal("debug").executes(ctx -> {
                             config.debug = !config.debug;
                             config.save();
@@ -80,8 +92,7 @@ public class DonoAlertClient implements ClientModInitializer {
                             return 1;
                         }))
                         .then(literal("reload").executes(ctx -> {
-                            config = DonoConfig.load();
-                            PARSER.load(config);
+                            reloadConfig();
                             ctx.getSource().sendFeedback(Component.literal("[DonoAlert] Config neu geladen (" + config.patterns.size() + " Patterns)").withStyle(ChatFormatting.GREEN));
                             return 1;
                         }))
@@ -94,6 +105,23 @@ public class DonoAlertClient implements ClientModInitializer {
         ));
 
         LOG.info("[DonoAlert] geladen - {} Patterns", config.patterns.size());
+    }
+
+    public static void reloadConfig() {
+        config = DonoConfig.load();
+        PARSER.load(config);
+    }
+
+    /** Spielt jede Stufe einmal ab (grosse Animationen laufen nacheinander). */
+    public static void playDemo() {
+        String[] names = {"Kleiner_Fan", "Unterstuetzer", "Grosszuegig", "Millionaer", "Ultra_Boss", "LEGENDE"};
+        long delay = 0;
+        for (Donation.Tier t : Donation.Tier.values()) {
+            double amount = Math.max(1, config.tier(t).threshold) * 1.5;
+            String name = names[t.ordinal()];
+            schedule(delay, () -> trigger(name, amount));
+            delay += t.ordinal() < 2 ? 1500 : 400;
+        }
     }
 
     private static int test(CommandContext<FabricClientCommandSource> ctx, String name) {
@@ -128,8 +156,9 @@ public class DonoAlertClient implements ClientModInitializer {
     }
 
     public static void trigger(String player, double amount) {
-        if (amount < config.minAmount) return;
-        Donation d = new Donation(player, amount, config.tierFor(amount));
+        Donation.Tier tier = config.tierFor(amount);
+        if (tier == null) return;
+        Donation d = new Donation(player, amount, tier);
         RENDERER.add(d);
         switch (d.tier()) {
             case SMALL -> {
@@ -148,31 +177,83 @@ public class DonoAlertClient implements ClientModInitializer {
     /** Wird vom Renderer aufgerufen, wenn eine grosse Animation tatsaechlich startet. */
     static void onBigStart(Donation d) {
         Minecraft mc = Minecraft.getInstance();
-        if (d.tier() == Donation.Tier.MEGA) {
-            sound(SoundEvents.TOTEM_USE, 1f, 1f);
-            sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
-            if (config.totemAnimationForMega) mc.gameRenderer.displayItemActivation(new ItemStack(Items.TOTEM_OF_UNDYING));
-            if (mc.player != null) mc.particleEngine.createTrackingEmitter(mc.player, ParticleTypes.TOTEM_OF_UNDYING, 40);
-            for (int i = 0; i < 8; i++) {
-                int idx = i;
-                schedule(400 + i * 420L, () -> {
-                    sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 0.9f + idx * 0.05f, 1f);
-                    schedule(250, () -> sound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 0.8f));
+        switch (d.tier()) {
+            case LEGENDARY -> {
+                // Herzschlag-Aufbau ...
+                sound(SoundEvents.WARDEN_HEARTBEAT, 0.8f, 1f);
+                schedule(450, () -> sound(SoundEvents.WARDEN_HEARTBEAT, 0.9f, 1f));
+                schedule(850, () -> sound(SoundEvents.WARDEN_HEARTBEAT, 1.0f, 1f));
+                schedule(1000, () -> sound(SoundEvents.BEACON_POWER_SELECT, 0.6f, 1f));
+                // ... dann die Explosion
+                schedule(1200, () -> {
+                    sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 0.8f, 0.8f);
+                    sound(SoundEvents.ENDER_DRAGON_GROWL, 1.0f, 0.6f);
+                    sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+                    sound(SoundEvents.TOTEM_USE, 1f, 1f);
+                    sound(SoundEvents.GENERIC_EXPLODE.value(), 0.7f, 0.7f);
+                    totem(mc, 60);
                 });
+                schedule(2400, () -> { sound(SoundEvents.TOTEM_USE, 1.2f, 0.8f); totem(mc, 40); });
+                schedule(1600, () -> sound(SoundEvents.RAID_HORN.value(), 1.2f, 0.5f));
+                for (int i = 0; i < 16; i++) {
+                    int idx = i;
+                    schedule(1700 + i * 600L, () -> {
+                        sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 0.85f + (idx % 4) * 0.1f, 0.9f);
+                        schedule(260, () -> sound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 0.7f));
+                    });
+                }
+                arpeggio(1300, 10, 90, 0.9f, 0.12f);
+                schedule(2600, () -> sound(SoundEvents.PLAYER_LEVELUP, 0.8f, 1f));
+                schedule(4000, () -> sound(SoundEvents.PLAYER_LEVELUP, 1.0f, 1f));
             }
-            for (int i = 0; i < 6; i++) {
-                float p = 1.0f + i * 0.15f;
-                schedule(200 + i * 120L, () -> sound(SoundEvents.EXPERIENCE_ORB_PICKUP, p, 1f));
+            case ULTRA -> {
+                sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1.1f, 0.7f);
+                schedule(220, () -> sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1.3f, 0.5f));
+                schedule(600, () -> {
+                    sound(SoundEvents.BEACON_ACTIVATE, 1.2f, 1f);
+                    sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.1f, 1f);
+                    sound(SoundEvents.TOTEM_USE, 1.1f, 0.9f);
+                    totem(mc, 40);
+                });
+                for (int i = 0; i < 8; i++) {
+                    int idx = i;
+                    schedule(1000 + i * 500L, () -> sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 1f + idx * 0.04f, 0.9f));
+                }
+                arpeggio(700, 8, 100, 1.0f, 0.12f);
+                schedule(1800, () -> sound(SoundEvents.PLAYER_LEVELUP, 1.1f, 1f));
             }
-            schedule(1500, () -> sound(SoundEvents.PLAYER_LEVELUP, 1f, 1f));
-        } else {
-            sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.1f, 1f);
-            sound(SoundEvents.PLAYER_LEVELUP, 1.2f, 1f);
-            if (mc.player != null) mc.particleEngine.createTrackingEmitter(mc.player, ParticleTypes.HAPPY_VILLAGER, 20);
-            for (int i = 0; i < 5; i++) {
-                float p = 1.0f + i * 0.2f;
-                schedule(150 + i * 110L, () -> sound(SoundEvents.EXPERIENCE_ORB_PICKUP, p, 1f));
+            case MEGA -> {
+                sound(SoundEvents.TOTEM_USE, 1f, 1f);
+                sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+                totem(mc, 40);
+                for (int i = 0; i < 8; i++) {
+                    int idx = i;
+                    schedule(400 + i * 420L, () -> {
+                        sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 0.9f + idx * 0.05f, 1f);
+                        schedule(250, () -> sound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 0.8f));
+                    });
+                }
+                arpeggio(200, 6, 120, 1.0f, 0.15f);
+                schedule(1500, () -> sound(SoundEvents.PLAYER_LEVELUP, 1f, 1f));
             }
+            default -> {
+                sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.1f, 1f);
+                sound(SoundEvents.PLAYER_LEVELUP, 1.2f, 1f);
+                if (mc.player != null) mc.particleEngine.createTrackingEmitter(mc.player, ParticleTypes.HAPPY_VILLAGER, 20);
+                arpeggio(150, 5, 110, 1.0f, 0.2f);
+            }
+        }
+    }
+
+    private static void totem(Minecraft mc, int particles) {
+        if (config.totemAnimation) mc.gameRenderer.displayItemActivation(new ItemStack(Items.TOTEM_OF_UNDYING));
+        if (mc.player != null) mc.particleEngine.createTrackingEmitter(mc.player, ParticleTypes.TOTEM_OF_UNDYING, particles);
+    }
+
+    private static void arpeggio(long start, int count, long step, float basePitch, float pitchStep) {
+        for (int i = 0; i < count; i++) {
+            float p = basePitch + i * pitchStep;
+            schedule(start + i * step, () -> sound(SoundEvents.EXPERIENCE_ORB_PICKUP, p, 1f));
         }
     }
 
