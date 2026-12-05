@@ -7,8 +7,12 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
@@ -18,7 +22,7 @@ import java.util.function.DoubleFunction;
 
 public class DonoConfigScreen extends Screen {
     static final String MOD_TITLE = "SchokoBube's Payment Mod";
-    static final String VERSION = "v1.2.0";
+    static final String VERSION = "v1.3.0";
 
     // Schoko-Farben
     static final int GOLD = 0xFFE8B04A, GOLD_LIGHT = 0xFFFFE3A0, CREAM = 0xFFF5E6C8, MUTED = 0xFFB89A78;
@@ -27,6 +31,42 @@ public class DonoConfigScreen extends Screen {
     private static final String[] NEW_COLORS = {"#FF3B3B", "#40C8FF", "#FF5FD2", "#3DFFE0", "#B46CFF", "#FFD23F"};
 
     private static final int ROW_H = 24, LIST_TOP = 92;
+
+    static final String TWITCH_URL = "https://www.twitch.tv/schokobubbe";
+    static final String TIKTOK_URL = "https://www.tiktok.com/@schokobube";
+    private static final Identifier MASCOT = Identifier.fromNamespaceAndPath("donoalert", "textures/gui/schokobube.png");
+    private static final int ICON = 22;
+
+    private static final String[] TWITCH_ICON = {
+            "XXXXXXXXXX",
+            "X........X",
+            "X..X..X..X",
+            "X..X..X..X",
+            "X..X..X..X",
+            "X........X",
+            "X.......X.",
+            "X......X..",
+            "XXX.XXX...",
+            "..X.X.....",
+            "..XX......"
+    };
+    private static final String[] TIKTOK_ICON = {
+            "....XX....",
+            "....XXX...",
+            "....X.XX..",
+            "....X..XX.",
+            "....X.....",
+            "....X.....",
+            "....X.....",
+            ".XXXX.....",
+            "XX..X.....",
+            "X...X.....",
+            "XX.XX.....",
+            ".XXX......"
+    };
+
+    private final long openTime = System.currentTimeMillis();
+    private long tabTime = System.currentTimeMillis();
 
     private final Screen parent;
     private int tab = 0;
@@ -83,6 +123,7 @@ public class DonoConfigScreen extends Screen {
 
     private void switchTab(int t) {
         save();
+        if (tab != t) tabTime = System.currentTimeMillis();
         tab = t;
         rebuildWidgets();
     }
@@ -283,13 +324,21 @@ public class DonoConfigScreen extends Screen {
         // Kopfbereich
         g.fillGradient(0, 0, width, 40, 0xFF120A05, 0xFF24160C);
         g.fill(0, 40, width, 41, GOLD);
+        float shineX = ((t * 0.35f) % 1.4f - 0.2f) * width;
+        for (int i = 0; i < 60; i++) {
+            float a = 1 - Math.abs(i - 30) / 30f;
+            g.fill((int) shineX + i, 40, (int) shineX + i + 1, 41, ((int) (a * 255) << 24) | 0xFFFFFF);
+        }
         g.fill(0, 41, width, 42, 0x66000000);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         float t = System.currentTimeMillis() / 1000f;
-        drawTitle(g, t);
+        float open = (System.currentTimeMillis() - openTime) / 1000f;
+        drawTitle(g, t, open);
+        drawMascot(g, t, open);
+        drawSocials(g, mouseX, mouseY, t, open);
 
         if (tab == 0) renderTierCards(g, t);
         else renderGeneralCard(g);
@@ -311,11 +360,110 @@ public class DonoConfigScreen extends Screen {
             g.fill(width / 2 - w / 2, height - 48, width / 2 + w / 2, height - 34, 0xD0203A18);
             g.drawCenteredString(font, status, width / 2, height - 45, 0xFF7CFF8E);
         }
+
+        // Einblenden beim Oeffnen und beim Tab-Wechsel
+        float fadeIn = Math.max(1 - open / 0.35f, 1 - (System.currentTimeMillis() - tabTime) / 250f);
+        if (fadeIn > 0) g.fill(0, 42, width, height, AlertRenderer.argb(fadeIn * 0.9f, BG_TOP & 0xFFFFFF));
+        if (open < 0.35f) g.fill(0, 0, width, 42, AlertRenderer.argb((1 - open / 0.35f) * 0.9f, BG_TOP & 0xFFFFFF));
     }
 
-    private void drawTitle(GuiGraphics g, float t) {
-        float scale = Math.min(2f, (width - 20) / (float) font.width(MOD_TITLE));
+    // ------------------------------------------------------------------ Maskottchen + Socials
+
+    private void drawMascot(GuiGraphics g, float t, float open) {
+        if (width < 300) return;
+        float in = AlertRenderer.easeOutBack(AlertRenderer.clamp(open / 0.6f));
+        float size = 36;
+        float x = 6 - (1 - in) * 60;
+        float y = 3 + (float) Math.sin(t * 2.2f) * 1.5f;
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x + size / 2, y + size / 2);
+        pose.rotate((float) Math.sin(t * 1.6f) * 0.08f);
+        pose.scale(size / 128f, size / 128f);
+        g.blit(RenderPipelines.GUI_TEXTURED, MASCOT, -64, -64, 0f, 0f, 128, 128, 128, 128);
+        pose.popMatrix();
+    }
+
+    private int twitchX() { return width - ICON * 2 - 14; }
+    private int tiktokX() { return width - ICON - 8; }
+    private static final int ICON_Y = 8;
+
+    private void drawSocials(GuiGraphics g, int mx, int my, float t, float open) {
+        float in = AlertRenderer.easeOutBack(AlertRenderer.clamp((open - 0.15f) / 0.5f));
+        drawSocial(g, twitchX(), mx, my, t, in, 0xFF9146FF, TWITCH_ICON, false, "twitch.tv/schokobubbe");
+        drawSocial(g, tiktokX(), mx, my, t + 0.7f, in, 0xFF111111, TIKTOK_ICON, true, "@schokobube");
+    }
+
+    private void drawSocial(GuiGraphics g, int x, int mx, int my, float t, float in, int bg, String[] icon, boolean tiktok, String label) {
+        if (in <= 0.01f) return;
+        boolean hover = inRect(mx, my, x, ICON_Y, ICON, ICON);
+        float scale = in * (hover ? 1.18f : 1f + 0.04f * (float) Math.sin(t * 3));
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x + ICON / 2f, ICON_Y + ICON / 2f);
+        pose.scale(scale, scale);
+        int h = ICON / 2;
+        if (hover) g.fill(-h - 2, -h - 2, h + 2, h + 2, AlertRenderer.argb(0.6f, tiktok ? 0x25F4EE : 0xB98CFF));
+        g.fill(-h, -h, h, h, bg);
+        int ox = -icon[0].length() + 0, oy = -icon.length + 0;
+        pose.pushMatrix();
+        pose.scale(1f, 1f);
+        if (tiktok) {
+            drawPixels(g, icon, ox * 1 - 1 + 4, oy + 5, 0xFF25F4EE);
+            drawPixels(g, icon, ox * 1 + 1 + 4, oy + 7, 0xFFFE2C55);
+            drawPixels(g, icon, ox * 1 + 4, oy + 6, 0xFFFFFFFF);
+        } else {
+            drawPixels(g, icon, ox + 5, oy + 6, 0xFFFFFFFF);
+            // Augen in Lila
+            drawPixelsOnly(g, icon, ox + 5, oy + 6, 0xFF9146FF);
+        }
+        pose.popMatrix();
+        pose.popMatrix();
+        if (hover) {
+            int w = font.width(label);
+            int lx = Math.min(width - w - 4, x + ICON / 2 - w / 2);
+            g.fill(lx - 3, ICON_Y + ICON + 3, lx + w + 3, ICON_Y + ICON + 15, 0xE0000000);
+            g.drawString(font, label, lx, ICON_Y + ICON + 5, tiktok ? 0xFF25F4EE : 0xFFB98CFF, false);
+        }
+    }
+
+    private static void drawPixels(GuiGraphics g, String[] icon, int ox, int oy, int color) {
+        for (int y = 0; y < icon.length; y++)
+            for (int x = 0; x < icon[y].length(); x++)
+                if (icon[y].charAt(x) == 'X') g.fill(ox + x, oy + y, ox + x + 1, oy + y + 1, color);
+    }
+
+    /** Twitch-Logo: Innenflaeche weiss fuellen, Rahmen und Augen lila lassen. */
+    private static void drawPixelsOnly(GuiGraphics g, String[] icon, int ox, int oy, int purple) {
+        for (int y = 1; y < icon.length - 3; y++) {
+            String row = icon[y];
+            for (int x = 1; x < row.length() - 1; x++) {
+                if (row.charAt(x) == '.' && x < row.lastIndexOf('X')) g.fill(ox + x, oy + y, ox + x + 1, oy + y + 1, 0xFFFFFFFF);
+                else if (row.charAt(x) == 'X' && y >= 2 && y <= 4) g.fill(ox + x, oy + y, ox + x + 1, oy + y + 1, purple);
+            }
+        }
+    }
+
+    private static boolean inRect(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
+        if (inRect(e.x(), e.y(), twitchX(), ICON_Y, ICON, ICON)) {
+            ConfirmLinkScreen.confirmLinkNow(this, TWITCH_URL);
+            return true;
+        }
+        if (inRect(e.x(), e.y(), tiktokX(), ICON_Y, ICON, ICON)) {
+            ConfirmLinkScreen.confirmLinkNow(this, TIKTOK_URL);
+            return true;
+        }
+        return super.mouseClicked(e, doubleClick);
+    }
+
+    private void drawTitle(GuiGraphics g, float t, float open) {
         int tw = font.width(MOD_TITLE);
+        float scale = Math.min(2f, (width - 2 * 72) / (float) tw);
         var pose = g.pose();
         pose.pushMatrix();
         pose.translate(width / 2f, 7);
@@ -323,16 +471,21 @@ public class DonoConfigScreen extends Screen {
         int x = -tw / 2;
         for (int i = 0; i < MOD_TITLE.length(); i++) {
             String ch = String.valueOf(MOD_TITLE.charAt(i));
-            float shine = (float) Math.max(0, Math.cos((t * 2.2f - i * 0.25f) % 6.283f));
-            int col = 0xFF000000 | AlertRenderer.lerpRgb(GOLD & 0xFFFFFF, 0xFFFFFF, (float) Math.pow(shine, 6));
-            float bob = (float) Math.sin(t * 3 + i * 0.4f) * 0.6f;
-            g.drawString(font, ch, x + 1, (int) (bob + 1), 0xFF3A1E08, false);
-            g.drawString(font, ch, x, (int) bob, col, false);
+            float lt = AlertRenderer.clamp((open - i * 0.025f) / 0.45f);
+            if (lt > 0) {
+                float drop = -14 * (1 - AlertRenderer.easeOutBounce(lt));
+                float shine = (float) Math.max(0, Math.cos((t * 2.2f - i * 0.25f) % 6.283f));
+                int col = 0xFF000000 | AlertRenderer.lerpRgb(GOLD & 0xFFFFFF, 0xFFFFFF, (float) Math.pow(shine, 6));
+                float bob = (float) Math.sin(t * 3 + i * 0.4f) * 0.6f + drop;
+                g.drawString(font, ch, x + 1, (int) (bob + 1), 0xFF3A1E08, false);
+                g.drawString(font, ch, x, (int) bob, col, false);
+            }
             x += font.width(ch);
         }
         pose.popMatrix();
         String sub = "Spenden-Alerts  •  " + VERSION + "  •  Menü-Taste: K";
-        g.drawCenteredString(font, sub, width / 2, 28, MUTED);
+        int subA = (int) (AlertRenderer.clamp((open - 0.4f) / 0.4f) * 255);
+        if (subA > 4) g.drawCenteredString(font, sub, width / 2, 28, (subA << 24) | (MUTED & 0xFFFFFF));
     }
 
     private void renderTierCards(GuiGraphics g, float t) {
@@ -350,7 +503,16 @@ public class DonoConfigScreen extends Screen {
             int y = r.y();
             int c = r.tier().color(t);
             g.fill(x0 - 2, y, right + 2, y + ROW_H - 2, i % 2 == 0 ? CARD : CARD_DARK);
-            g.fill(x0 - 2, y, x0, y + ROW_H - 2, c);
+            int barW = 2 + (int) (1.5f + 1.5f * (float) Math.sin(t * 4 + i));
+            g.fill(x0 - 2, y, x0 - 2 + barW, y + ROW_H - 2, c);
+            // Glanz, der ueber die Karten wandert
+            float sweep = ((t * 0.5f - i * 0.08f) % 2.5f) * (right - x0 + 80) + x0 - 40;
+            for (int k = 0; k < 24; k++) {
+                int sx = (int) sweep + k;
+                if (sx < x0 || sx > right) continue;
+                float a = 1 - Math.abs(k - 12) / 12f;
+                g.fill(sx, y, sx + 1, y + ROW_H - 2, ((int) (a * 0x22) << 24) | 0xFFFFFF);
+            }
             i++;
         }
         if (rows.isEmpty()) g.drawCenteredString(font, "Keine Stufen - klick auf + Neue Stufe", width / 2, LIST_TOP + 6, MUTED);

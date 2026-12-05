@@ -1,20 +1,24 @@
 # SchokoBube's Payment Mod (DonoAlert)
 
+<img src="src/main/resources/assets/donoalert/icon.png" width="160">
+
+[Twitch](https://www.twitch.tv/schokobubbe) · [TikTok](https://www.tiktok.com/@schokobube)
+
 Minecraft-Mod für **1.21.11 (Fabric)**. Zeigt eingehende Zahlungen (`/pay`) oben rechts als Alert an. Bei großen Beträgen gibt es zusätzlich Animationen in der Bildschirmmitte.
 
 ## Download
 
-**[DonoAlert-1.2.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.2.0.jar)**
+**[DonoAlert-1.3.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.3.0.jar)**
 
 ## Installation
 
 1. Fabric Loader für 1.21.11 installieren: https://fabricmc.net/use
 2. [Fabric API](https://modrinth.com/mod/fabric-api) für 1.21.11 in den `mods`-Ordner legen.
-3. `DonoAlert-1.2.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
+3. `DonoAlert-1.3.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
 
 ## Einstellungs-Menü
 
-Drück **K** (änderbar unter Optionen › Steuerung › Tastenbelegung › DonoAlert) oder gib `/donoalert` ein.
+Drück **K** (änderbar unter Optionen › Steuerung › Tastenbelegung › DonoAlert), gib `/donoalert` ein oder öffne es über **Mod Menu**. Dort klickst du bei der Mod auf das Zahnrad.
 
 - **Stufen & Animationen:** beliebig viele Stufen mit **+ Neue Stufe** anlegen und mit ✕ löschen. Für jede Stufe stellst du den Betrag, die Farbe, den Titel und die **Animation** ein. Mit ▶ testest du die Stufe.
 - **Farbwähler:** ein Farbfeld (oben links weiß, oben rechts die volle Farbe, unten schwarz) mit Farbton-Leiste, Hex-Eingabe, Palette und Regenbogen-Schalter.

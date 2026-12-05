@@ -1,4 +1,6 @@
 {
   "key.category.donoalert.main": "DonoAlert",
-  "key.donoalert.menu": "Open settings menu"
+  "key.donoalert.menu": "Open settings menu",
+  "donoalert.link.twitch": "Twitch",
+  "donoalert.link.tiktok": "TikTok"
 }

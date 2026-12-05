@@ -8,6 +8,17 @@ base { archivesName = 'DonoAlert' }
 
 repositories { mavenCentral() }
 
+// Mod-Menu-Schnittstellen nur zum Kompilieren (landen nicht in der Jar)
+sourceSets {
+    stubs {
+        java.srcDir 'src/stubs/java'
+        compileClasspath += sourceSets.main.compileClasspath
+    }
+    main {
+        compileClasspath += sourceSets.stubs.output
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings loom.officialMojangMappings()

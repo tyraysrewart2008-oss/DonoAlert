@@ -3,15 +3,40 @@
   "id": "donoalert",
   "version": "${version}",
   "name": "SchokoBube's Payment Mod",
-  "description": "Zeigt eingehende Zahlungen (/pay) als Alert oben rechts an - und bei grossen Betraegen krasse Animationen.",
-  "authors": ["DonoAlert"],
+  "description": "Spenden-Alerts für HugoSMP: zeigt /pay-Zahlungen als Alert an, mit krassen Animationen bei großen Beträgen. Menü mit Taste K.",
+  "authors": [
+    "SchokoBube"
+  ],
   "license": "MIT",
   "environment": "client",
-  "entrypoints": { "client": ["de.donoalert.DonoAlertClient"] },
+  "entrypoints": {
+    "client": [
+      "de.donoalert.DonoAlertClient"
+    ],
+    "modmenu": [
+      "de.donoalert.ModMenuIntegration"
+    ]
+  },
   "depends": {
     "fabricloader": ">=0.17.0",
     "minecraft": "~1.21.11",
     "fabric-api": "*",
     "java": ">=21"
+  },
+  "icon": "assets/donoalert/icon.png",
+  "contact": {
+    "homepage": "https://www.twitch.tv/schokobubbe",
+    "sources": "https://github.com/tyraysrewart2008-oss/DonoAlert"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "donoalert.link.twitch": "https://www.twitch.tv/schokobubbe",
+        "donoalert.link.tiktok": "https://www.tiktok.com/@schokobube"
+      }
+    }
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

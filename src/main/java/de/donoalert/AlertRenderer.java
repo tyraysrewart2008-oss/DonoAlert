@@ -556,9 +556,6 @@ public final class AlertRenderer {
 
             float subY = cy + 5 * scale + 20 * S;
             drawCentered(g, font, "von " + b.d.player(), cx, subY, 2.2f * S * Math.min(1, pop), argb(fade, 0xFFFFFF), false, t, true);
-            if (at > 1.2f && ((int) (t * 3)) % 2 == 0) {
-                drawCentered(g, font, "★ ★ ★", cx, subY + 22 * S, 2f * S, argb(fade, 0xFFD700), false, t, true);
-            }
         }
     }
 
@@ -704,11 +701,6 @@ public final class AlertRenderer {
 
             float subY = cy + 5 * scale + 22 * S;
             drawCentered(g, font, "von " + b.d.player(), cx, subY, 2.3f * S * Math.min(1, pop), argb(fade, 0xFFFFFF), false, t, true);
-            if (at > 1.5f) {
-                int c = hsv((t * 0.5f) % 1f, 0.5f, 1f) & 0xFFFFFF;
-                drawCentered(g, font, "✦ " + b.d.player().toUpperCase() + " IST EIN GOTT ✦", cx, subY + 22 * S, 1.4f * S,
-                        argb(fade * (0.6f + 0.4f * (float) Math.sin(t * 5)), c), false, t, true);
-            }
         }
     }
 
