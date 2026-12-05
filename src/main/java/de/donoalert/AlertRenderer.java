@@ -104,6 +104,7 @@ public final class AlertRenderer {
     }
 
     public void clear() {
+        announceStart = 0;
         toasts.clear();
         bigQueue.clear();
         currentBig = null;
@@ -126,10 +127,165 @@ public final class AlertRenderer {
     /** HUD-Aufruf. Ist das Einstellungs-Menue offen, zeichnet das Menue die Alerts selbst obendrauf. */
     public void render(GuiGraphics g, DeltaTracker delta) {
         if (Minecraft.getInstance().screen instanceof DonoConfigScreen) return;
+        renderTopSpender(g);
         renderOverlay(g);
     }
 
     public boolean isPlayingBig() { return currentBig != null || !bigQueue.isEmpty(); }
+
+    /** Laeuft gerade (oder wartet) eine Animation/ein Alert mit diesem Stil? */
+    public boolean isPlaying(AnimStyle style) {
+        if (currentBig != null && currentBig.d.style() == style) return true;
+        for (Donation d : bigQueue) if (d.style() == style) return true;
+        if (!style.isBig()) for (Toast t : toasts) if (t.d.style() == style) return true;
+        return false;
+    }
+
+    public boolean isAnythingPlaying() { return isPlayingBig() || !toasts.isEmpty() || announceStart > 0; }
+
+    // ------------------------------------------------------------------ Top-Spender
+
+    private static final long ANNOUNCE_MS = 6500;
+    private long announceStart = 0;
+    private String announceName = "", announcePrev = null;
+    private double announceTotal = 0;
+
+    /** Grosse Ansage "NEUER TOP-SPENDER". */
+    public void announceLeader(String name, double total, String previous) {
+        announceStart = System.currentTimeMillis();
+        announceName = name;
+        announceTotal = total;
+        announcePrev = previous;
+    }
+
+    /** Kopf eines Spielers (wenn online), sonst ein Kaestchen mit dem Anfangsbuchstaben. */
+    static void drawHead(GuiGraphics g, Font font, String name, int x, int y, int size) {
+        Minecraft mc = Minecraft.getInstance();
+        PlayerInfo info = mc.getConnection() != null ? mc.getConnection().getPlayerInfo(name) : null;
+        if (info != null) {
+            PlayerFaceRenderer.draw(g, info.getSkin(), x, y, size);
+        } else {
+            int c = hsv((name.hashCode() & 0xFFFF) / 65535f, 0.45f, 0.55f);
+            g.fill(x, y, x + size, y + size, c);
+            g.fill(x + 1, y + 1, x + size - 1, y + size - 1, 0xFF000000 | lerpRgb(c, 0x000000, 0.35f));
+            String l = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
+            g.drawString(font, l, x + (size - font.width(l)) / 2 + 1, y + (size - 8) / 2 + 1, 0xFFFFFFFF, true);
+        }
+    }
+
+    /** Kleine, dauerhafte Anzeige des aktuellen Top-Spenders (oben, gegenueber den Alerts). */
+    public void renderTopSpender(GuiGraphics g) {
+        DonoConfig cfg = DonoAlertClient.config;
+        if (!cfg.enabled || !cfg.showTopSpender || DonoAlertClient.TOP == null) return;
+        Leaderboard.Entry e = DonoAlertClient.TOP.leader();
+        if (e == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.options.hideGui) return;
+        Font font = mc.font;
+        long now = System.currentTimeMillis();
+        float t = now / 1000f;
+        String head = "♛ Top-Spender";
+        String amount = DonationParser.format(e.total, cfg);
+        int w = Math.max(font.width(head), Math.max(font.width(e.name), font.width(amount))) + 32;
+        int h = 30;
+        boolean left = !cfg.toastsLeft;
+        int x = left ? 4 : g.guiWidth() - w - 4, y = 4;
+        // Aufleuchten, wenn gerade ein neuer Top-Spender kam
+        float flash = announceStart > 0 ? clamp(1 - (now - announceStart) / 2500f) : 0;
+        int gold = 0xFFFFD23F;
+        float pulse = 0.25f + 0.15f * (float) Math.sin(t * 2.5f) + flash * 0.6f;
+        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, argb(pulse, gold & 0xFFFFFF));
+        g.fill(x, y, x + w, y + h, 0xC0140C06);
+        if (flash > 0) g.fill(x, y, x + w, y + h, argb(flash * 0.4f, 0xFFFFFF));
+        drawHead(g, font, e.name, x + 3, y + 3, 24);
+        int tx = x + 31;
+        // Glanz ueber die Krone
+        int hc = 0xFF000000 | lerpRgb(gold & 0xFFFFFF, 0xFFFFFF, (float) Math.pow(Math.max(0, Math.sin(t * 1.7f)), 8));
+        g.drawString(font, head, tx, y + 2, hc, true);
+        g.drawString(font, e.name, tx, y + 11, 0xFFFFFFFF, true);
+        g.drawString(font, amount, tx, y + 20, 0xFF7CFF8E, true);
+    }
+
+    private void renderAnnouncement(GuiGraphics g, Font font, long now) {
+        if (announceStart <= 0) return;
+        long el = now - announceStart;
+        if (el > ANNOUNCE_MS) { announceStart = 0; return; }
+        float s = el / 1000f;
+        float total = ANNOUNCE_MS / 1000f;
+        float in = easeOutBack(clamp(s / 0.6f));
+        float out = clamp((total - s) / 0.5f);
+        int cx = g.guiWidth() / 2;
+        int w = 230, h = 54;
+        int y = (int) (-h - 10 + (h + 46) * in) - (int) ((1 - out) * (h + 60));
+        int x = cx - w / 2;
+
+        // Strahlen hinter dem Banner
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(cx, y + h / 2f);
+        pose.rotate(s * 0.6f);
+        for (int i = 0; i < 12; i++) {
+            pose.pushMatrix();
+            pose.rotate(i * TAU / 12);
+            g.fill(0, -3, 150, 3, argb(0.18f * out, 0xFFD23F));
+            pose.popMatrix();
+        }
+        pose.popMatrix();
+
+        // Rahmen in Regenbogen-Gold
+        for (int i = 0; i < 3; i++) {
+            int c = 0xFF000000 | lerpRgb(0xFFD23F, hsv((s * 0.5f + i * 0.1f) % 1f, 0.6f, 1f) & 0xFFFFFF, 0.4f);
+            g.fill(x - 3 + i, y - 3 + i, x + w + 3 - i, y + h + 3 - i, argb(out * (0.5f + i * 0.2f), c & 0xFFFFFF));
+        }
+        g.fillGradient(x, y, x + w, y + h, 0xF0301C08, 0xF0140A04);
+        if (s < 0.25f) g.fill(x, y, x + w, y + h, argb((1 - s / 0.25f) * 0.8f, 0xFFFFFF));
+
+        // Krone, die auf den Kopf faellt
+        float crownDrop = easeOutBounce(clamp((s - 0.35f) / 0.7f));
+        drawHead(g, font, announceName, x + 8, y + 12, 32);
+        pose.pushMatrix();
+        pose.translate(x + 24, y + 4 - 30 * (1 - crownDrop));
+        pose.rotate((float) Math.sin(s * 5) * 0.12f);
+        pose.scale(2f, 2f);
+        g.drawString(font, "♛", -font.width("♛") / 2, -4, 0xFFFFD23F, true);
+        pose.popMatrix();
+
+        // Titel mit welligen Buchstaben
+        String title = "NEUER TOP-SPENDER!";
+        float sc = 1.35f;
+        int tw = (int) (font.width(title) * sc);
+        int tx = x + 48 + (w - 52 - tw) / 2;
+        pose.pushMatrix();
+        pose.translate(tx, y + 6);
+        pose.scale(sc, sc);
+        int px = 0;
+        for (int i = 0; i < title.length(); i++) {
+            String ch = String.valueOf(title.charAt(i));
+            float dy = (float) Math.sin(s * 8 - i * 0.5f) * 1.2f;
+            int c = 0xFF000000 | lerpRgb(0xFFD23F, 0xFFFFFF, (float) Math.pow(Math.max(0, Math.cos(s * 3 - i * 0.3f)), 6));
+            g.drawString(font, ch, px, (int) dy, c, true);
+            px += font.width(ch);
+        }
+        pose.popMatrix();
+
+        String name = announceName;
+        g.drawString(font, "§l" + name, x + 48 + (w - 52 - font.width("§l" + name)) / 2, y + 22, 0xFFFFFFFF, true);
+        String sub = "insgesamt " + DonationParser.format(announceTotal, DonoAlertClient.config);
+        if (announcePrev != null) sub += "  •  überholt " + announcePrev;
+        g.drawString(font, sub, x + 48 + (w - 52 - font.width(sub)) / 2, y + 36, 0xFF7CFF8E, true);
+
+        // Funken rund um das Banner
+        for (int i = 0; i < 24; i++) {
+            float life = 1.6f;
+            float ph = (s + i * 0.37f) % life;
+            float a = clamp(1 - ph / life) * out;
+            double ang = i * 2.39996;
+            float r = 20 + ph * 60;
+            int sx = (int) (cx + Math.cos(ang) * (w / 2f + r * 0.6f));
+            int sy = (int) (y + h / 2f + Math.sin(ang) * (h / 2f + r * 0.4f));
+            g.fill(sx, sy, sx + 2, sy + 2, argb(a, i % 3 == 0 ? 0xFFFFFF : 0xFFD23F));
+        }
+    }
 
     public void renderOverlay(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
@@ -150,6 +306,7 @@ public final class AlertRenderer {
             }
         }
         renderToasts(g, mc, now);
+        renderAnnouncement(g, mc.font, now);
     }
 
     // =====================================================================================

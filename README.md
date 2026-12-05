@@ -8,13 +8,13 @@ Minecraft-Mod für **1.21.11 (Fabric)**. Zeigt eingehende Zahlungen (`/pay`) obe
 
 ## Download
 
-**[DonoAlert-1.6.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.6.0.jar)**
+**[DonoAlert-1.7.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.7.0.jar)**
 
 ## Installation
 
 1. Fabric Loader für 1.21.11 installieren: https://fabricmc.net/use
 2. [Fabric API](https://modrinth.com/mod/fabric-api) für 1.21.11 in den `mods`-Ordner legen.
-3. `DonoAlert-1.6.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
+3. `DonoAlert-1.7.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
 
 ## Einstellungs-Menü
 
@@ -26,6 +26,11 @@ Drück **K** (die aktuelle Taste steht oben im Menü; änderbar unter Optionen �
 - **Pro Stufe außerdem:** an/aus-Schalter (✔/✕), **Dauer** in Sekunden (leer = automatisch) und ein **eigener Sound** (♪).
 - **Eigene Sounds:** Klick auf ♪ und zieh eine `.mp3`, `.ogg` oder `.wav` Datei ins Minecraft-Fenster. Die Dateien liegen danach in `config/donoalert/sounds`. Mit „Standard-Sounds dazu“ laufen die eingebauten Sounds zusätzlich.
 - **Templates:** Alle 12 Animationen als Karten. Mit **▶ Vorschau** siehst du die Animation direkt über dem Menü, mit **+ Stufe** übernimmst du sie als neue Stufe.
+- **Vorschau abbrechen:** Während eine Vorschau läuft, wird ihr Knopf zu **■ Stopp**. Links erscheint außerdem **■ Abbrechen**, und ESC bricht die Vorschau auch ab (erst ein zweites ESC schließt das Menü).
+- **Top-Liste:** Zeigt, wer insgesamt am meisten gespendet hat: Podest für Platz 1 bis 3, darunter alle anderen mit Anzahl und größter Spende. Einzelne Spieler entfernst du mit ✕, die ganze Liste mit „Liste leeren“ (zweimal klicken). Die Liste bleibt nach einem Neustart erhalten (`config/donoalert/leaderboard.json`).
+  - **HUD:** Oben in der Ecke (gegenüber den Alerts) steht dauerhaft der aktuelle **Top-Spender** mit Kopf, Name und Gesamtbetrag.
+  - **Ansage:** Überholt jemand den bisherigen Top-Spender, kommt eine große Ansage „NEUER TOP-SPENDER!“ mit Krone, Name, Gesamtbetrag und wen er überholt hat.
+  - **Tests:** Normalerweise zählen nur echte Zahlungen. Stellst du „Tests“ auf AN, zählt auch `/donoalert test <betrag> <name>`, zum Ausprobieren.
 - **Socials:** Twitch und TikTok von SchokoBube.
 - **Allgemein:** Sounds, Lautstärke, Anzeigedauer, Animationsgröße, Position, Blitz, Totem, Session-Summe, Währung und Debug-Modus.
 
@@ -51,8 +56,9 @@ Jede Animation kann jeder Stufe zugewiesen werden.
 ## Befehle
 
 - `/donoalert` oder `/donoalert menu`: öffnet das Einstellungs-Menü
-- `/donoalert demo`: zeigt alle 6 Stufen nacheinander
-- `/donoalert test 5m`: testet einen Betrag
+- `/donoalert demo`: zeigt alle Stufen nacheinander
+- `/donoalert top`: zeigt die Top 10 im Chat
+- `/donoalert test 5m [name]`: testet einen Betrag
 - `/donoalert debug`: zeigt Server-Nachrichten an, um das Zahlungsformat zu finden
 - `/donoalert reload`: lädt `config/donoalert.json` neu
 - `/donoalert reset`: setzt die Session-Summe zurück

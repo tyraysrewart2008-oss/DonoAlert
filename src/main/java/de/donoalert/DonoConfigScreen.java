@@ -9,11 +9,13 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +24,7 @@ import java.util.function.DoubleFunction;
 
 public class DonoConfigScreen extends Screen {
     static final String MOD_TITLE = "SchokoBube's Payment Mod";
-    static final String VERSION = "v1.6.0";
+    static final String VERSION = "v1.7.0";
 
     // Schoko-Farben
     static final int GOLD = 0xFFE8B04A, GOLD_LIGHT = 0xFFFFE3A0, CREAM = 0xFFF5E6C8, MUTED = 0xFFB89A78;
@@ -97,9 +99,9 @@ public class DonoConfigScreen extends Screen {
     protected void init() {
         rows.clear();
         int cx = width / 2;
-        String[] tabs = {"Stufen & Animationen", "Allgemein", "Templates", "Socials"};
-        int[] tw = {136, 78, 78, 78};
-        int tx = cx - (136 + 78 * 3 + 12) / 2;
+        String[] tabs = {"Stufen & Animationen", "Allgemein", "Templates", "Top-Liste", "Socials"};
+        int[] tw = {136, 70, 74, 72, 66};
+        int tx = cx - (136 + 70 + 74 + 72 + 66 + 16) / 2;
         for (int i = 0; i < tabs.length; i++) {
             int idx = i;
             addRenderableWidget(Button.builder(Component.literal(tab == i ? "§6§l★ " + tabs[i] : tabs[i]), b -> switchTab(idx))
@@ -110,6 +112,7 @@ public class DonoConfigScreen extends Screen {
         if (tab == 0) initTiers();
         else if (tab == 1) initGeneral();
         else if (tab == 2) initTemplates();
+        else if (tab == 3) initTop();
         else initSocials();
 
         int by = height - 26;
@@ -137,7 +140,7 @@ public class DonoConfigScreen extends Screen {
             rebuildWidgets();
             showStatus("Auf Standard zurückgesetzt");
         }).tooltip(Tooltip.create(Component.literal("Setzt diesen Tab auf die Standardwerte zurück")))
-                .bounds(bx + 160, by, 76, 20).build());
+                .bounds(bx + 160, by, 76, 20).build()).active = tab <= 1;
         addRenderableWidget(Button.builder(Component.literal("§a✔ Fertig"), b -> onClose())
                 .bounds(bx + 240, by, 76, 20).build());
     }
@@ -334,6 +337,8 @@ public class DonoConfigScreen extends Screen {
     private int tplY(int row) { return TPL_TOP + row * (CARD_H + CARD_GAP); }
 
     private void initTemplates() {
+        previewButtons.clear();
+        stopButton = null;
         AnimStyle[] all = AnimStyle.values();
         int totalRows = (all.length + 1) / 2;
         templateRows = Math.max(1, (height - 34 - TPL_TOP) / (CARD_H + CARD_GAP));
@@ -342,9 +347,18 @@ public class DonoConfigScreen extends Screen {
             AnimStyle st = all[i];
             int row = i / 2 - templateScroll, col = i % 2;
             int x = tplX(col), y = tplY(row);
-            addRenderableWidget(Button.builder(Component.literal("▶ Vorschau"), b -> DonoAlertClient.preview(st))
-                    .tooltip(Tooltip.create(Component.literal(st.describe())))
+            Button pb = addRenderableWidget(Button.builder(Component.literal("▶ Vorschau"), b -> {
+                        if (DonoAlertClient.RENDERER.isPlaying(st)) {
+                            DonoAlertClient.stopAll();
+                            showStatus("Vorschau abgebrochen");
+                        } else {
+                            DonoAlertClient.stopAll(); // laufende Vorschau ersetzen statt anstellen
+                            DonoAlertClient.preview(st);
+                        }
+                    })
+                    .tooltip(Tooltip.create(Component.literal(st.describe() + "\n\nNochmal klicken oder ESC bricht die Vorschau ab.")))
                     .bounds(x + CARD_W - 124, y + CARD_H - 19, 62, 16).build());
+            previewButtons.add(new PreviewButton(st, pb));
             addRenderableWidget(Button.builder(Component.literal("§a+ Stufe"), b -> addTemplateTier(st))
                     .tooltip(Tooltip.create(Component.literal("Fügt eine neue Stufe mit dieser Animation hinzu")))
                     .bounds(x + CARD_W - 60, y + CARD_H - 19, 56, 16).build());
@@ -355,11 +369,50 @@ public class DonoConfigScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal("▼"), b -> { templateScroll++; rebuildWidgets(); })
                     .bounds(width / 2 + CARD_W + 8, TPL_TOP + 20, 16, 16).build()).active = templateScroll < totalRows - templateRows;
         }
-        if (DonoAlertClient.RENDERER.isPlayingBig()) {
-            addRenderableWidget(Button.builder(Component.literal("§c■ Stopp"), b -> { DonoAlertClient.stopAll(); rebuildWidgets(); })
-                    .tooltip(Tooltip.create(Component.literal("Vorschau beenden")))
-                    .bounds(width / 2 - CARD_W - CARD_GAP / 2 - 52, TPL_TOP, 46, 16).build());
+        stopButton = addRenderableWidget(Button.builder(Component.literal("§c■ Abbrechen"), b -> {
+                    DonoAlertClient.stopAll();
+                    showStatus("Vorschau abgebrochen");
+                })
+                .tooltip(Tooltip.create(Component.literal("Laufende Vorschau sofort beenden (oder ESC)")))
+                .bounds(width / 2 - CARD_W - CARD_GAP / 2 - 72, TPL_TOP, 66, 20).build());
+        updatePreviewButtons();
+    }
+
+    private record PreviewButton(AnimStyle style, Button button) {}
+    private final List<PreviewButton> previewButtons = new ArrayList<>();
+    private Button stopButton;
+
+    /** Knoepfe zeigen "Abbrechen", solange die jeweilige Vorschau laeuft. */
+    private void updatePreviewButtons() {
+        AlertRenderer r = DonoAlertClient.RENDERER;
+        for (PreviewButton pb : previewButtons) {
+            boolean playing = r.isPlaying(pb.style());
+            pb.button().setMessage(Component.literal(playing ? "§c■ Stopp" : "▶ Vorschau"));
         }
+        if (stopButton != null) {
+            boolean any = r.isAnythingPlaying();
+            stopButton.active = any;
+            stopButton.visible = any;
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (tab == 2) updatePreviewButtons();
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent e) {
+        // ESC bricht zuerst eine laufende Vorschau ab, erst beim naechsten Mal schliesst sich das Menue
+        AlertRenderer r = DonoAlertClient.RENDERER;
+        if (e.key() == GLFW.GLFW_KEY_ESCAPE && (r.isPlayingBig() || (tab == 2 && r.isAnythingPlaying()))) {
+            DonoAlertClient.stopAll();
+            if (tab == 2) updatePreviewButtons();
+            showStatus("Vorschau abgebrochen - nochmal ESC schließt das Menü");
+            return true;
+        }
+        return super.keyPressed(e);
     }
 
     private void addTemplateTier(AnimStyle st) {
@@ -410,6 +463,175 @@ public class DonoConfigScreen extends Screen {
         int totalRows = (all.length + 1) / 2;
         if (totalRows > templateRows) {
             g.drawString(font, "Mausrad zum Scrollen", width / 2 + CARD_W + 8, TPL_TOP + 42, MUTED, false);
+        }
+    }
+
+    // ------------------------------------------------------------------ Tab: Top-Liste
+
+    private static final int TOP_LIST_Y = 172, TOP_ROW = 16;
+    private int topScroll = 0, topRows = 1;
+    private long clearArmed = 0;
+
+    private void initTop() {
+        DonoConfig c = cfg();
+        int cx = width / 2;
+        int bx = cx - 214, bw = 94;
+        int y = 74;
+        addRenderableWidget(CycleButton.onOffBuilder(c.showTopSpender)
+                .withTooltip(v -> Tooltip.create(Component.literal("Zeigt oben in der Ecke dauerhaft, wer am meisten gespendet hat")))
+                .create(bx, y, bw, 20, Component.literal("HUD"), (b, v) -> { c.showTopSpender = v; save(); }));
+        addRenderableWidget(CycleButton.onOffBuilder(c.announceTopSpender)
+                .withTooltip(v -> Tooltip.create(Component.literal("Große Ansage \"NEUER TOP-SPENDER!\", wenn jemand Platz 1 übernimmt")))
+                .create(bx, y + 22, bw, 20, Component.literal("Ansage"), (b, v) -> { c.announceTopSpender = v; save(); }));
+        addRenderableWidget(CycleButton.onOffBuilder(c.topCountTests)
+                .withTooltip(v -> Tooltip.create(Component.literal("Wenn AN, zählen auch /donoalert test <betrag> <name> für die Top-Liste.\nPraktisch zum Ausprobieren.")))
+                .create(bx, y + 44, bw, 20, Component.literal("Tests"), (b, v) -> { c.topCountTests = v; save(); }));
+        boolean armed = System.currentTimeMillis() - clearArmed < 3000;
+        addRenderableWidget(Button.builder(Component.literal(armed ? "§c§lWirklich?" : "§cListe leeren"), b -> {
+            if (System.currentTimeMillis() - clearArmed < 3000) {
+                DonoAlertClient.TOP.clear();
+                clearArmed = 0;
+                topScroll = 0;
+                showStatus("Top-Liste geleert");
+            } else {
+                clearArmed = System.currentTimeMillis();
+                showStatus("Nochmal klicken zum Leeren der Top-Liste");
+            }
+            rebuildWidgets();
+        }).bounds(bx, y + 66, bw, 20).build());
+
+        List<Leaderboard.Entry> list = DonoAlertClient.TOP.sorted();
+        int rest = Math.max(0, list.size() - 3);
+        topRows = Math.max(1, (height - 34 - TOP_LIST_Y) / TOP_ROW);
+        topScroll = Mth.clamp(topScroll, 0, Math.max(0, rest - topRows));
+        for (int i = 0; i < Math.min(topRows, rest - topScroll); i++) {
+            Leaderboard.Entry e = list.get(3 + topScroll + i);
+            addRenderableWidget(Button.builder(Component.literal("§c✕"), b -> removeTop(e))
+                    .tooltip(Tooltip.create(Component.literal(e.name + " aus der Liste entfernen")))
+                    .bounds(x0() + ROW_W - 14, TOP_LIST_Y + i * TOP_ROW + 1, 13, 13).build());
+        }
+        for (int i = 0; i < Math.min(3, list.size()); i++) {
+            Leaderboard.Entry e = list.get(i);
+            int px = podiumX(i);
+            addRenderableWidget(Button.builder(Component.literal("§c✕"), b -> removeTop(e))
+                    .tooltip(Tooltip.create(Component.literal(e.name + " aus der Liste entfernen")))
+                    .bounds(px + PODIUM_W - 12, podiumTop(i) + 1, 11, 11).build());
+        }
+    }
+
+    private void removeTop(Leaderboard.Entry e) {
+        DonoAlertClient.TOP.remove(e.name);
+        showStatus(e.name + " entfernt");
+        rebuildWidgets();
+    }
+
+    private static final int PODIUM_W = 70, PODIUM_BASE = 160;
+    private static final int[] PODIUM_H = {38, 26, 16};
+    /** Platz 1 in der Mitte, 2 links, 3 rechts */
+    private int podiumX(int place) {
+        int slot = place == 0 ? 1 : place == 1 ? 0 : 2;
+        return width / 2 - (PODIUM_W * 3 + 8) / 2 + slot * (PODIUM_W + 4);
+    }
+    private int podiumTop(int place) { return PODIUM_BASE - PODIUM_H[place]; }
+
+    private void renderTop(GuiGraphics g, int mx, int my, float t) {
+        DonoConfig c = cfg();
+        List<Leaderboard.Entry> list = DonoAlertClient.TOP.sorted();
+        float since = (System.currentTimeMillis() - tabTime) / 1000f;
+        int[] medal = {0xFFFFD23F, 0xFFD8DEE6, 0xFFD08A4A};
+        String[] place = {"1", "2", "3"};
+
+        if (list.isEmpty()) {
+            int cx = width / 2 + 40;
+            g.drawCenteredString(font, "§lNoch keine Spenden", cx, 96, GOLD_LIGHT);
+            g.drawCenteredString(font, "Sobald dir jemand Geld zahlt,", cx, 112, MUTED);
+            g.drawCenteredString(font, "erscheint er hier in der Top-Liste.", cx, 122, MUTED);
+            g.drawCenteredString(font, "Zum Ausprobieren: \"Tests\" auf AN und", cx, 140, 0xFF8A7058);
+            g.drawCenteredString(font, "/donoalert test 5m Name", cx, 150, 0xFF8A7058);
+            return;
+        }
+
+        // Podest
+        for (int i = 0; i < Math.min(3, list.size()); i++) {
+            Leaderboard.Entry e = list.get(i);
+            int x = podiumX(i);
+            float in = AlertRenderer.easeOutBack(AlertRenderer.clamp((since - (2 - i) * 0.12f) / 0.5f));
+            int ph = (int) (PODIUM_H[i] * in);
+            int top = PODIUM_BASE - ph;
+            int col = medal[i];
+            g.fill(x - 1, top - 1, x + PODIUM_W + 1, PODIUM_BASE + 1, AlertRenderer.argb(0.6f, col & 0xFFFFFF));
+            g.fillGradient(x, top, x + PODIUM_W, PODIUM_BASE, 0xF0402810, 0xF01C110A);
+            var pose = g.pose();
+            if (ph > 14) {
+                pose.pushMatrix();
+                pose.translate(x + PODIUM_W / 2f, top + ph / 2f);
+                pose.scale(2f, 2f);
+                g.drawString(font, place[i], -font.width(place[i]) / 2, -4, col, true);
+                pose.popMatrix();
+            }
+            // Kopf, Name, Betrag ueber dem Podest
+            int hy = top - 46 + (int) (Math.sin(t * 2.5f + i) * (i == 0 ? 2 : 1));
+            int head = 20;
+            g.fill(x + PODIUM_W / 2 - head / 2 - 1, hy - 1, x + PODIUM_W / 2 + head / 2 + 1, hy + head + 1, col);
+            AlertRenderer.drawHead(g, font, e.name, x + PODIUM_W / 2 - head / 2, hy, head);
+            if (i == 0) {
+                pose.pushMatrix();
+                pose.translate(x + PODIUM_W / 2f, hy - 6);
+                pose.rotate((float) Math.sin(t * 3) * 0.15f);
+                pose.scale(1.6f, 1.6f);
+                g.drawString(font, "♛", -font.width("♛") / 2, -5, 0xFF000000 | AlertRenderer.lerpRgb(0xFFD23F, 0xFFFFFF,
+                        (float) Math.pow(Math.max(0, Math.sin(t * 2)), 6)), true);
+                pose.popMatrix();
+            }
+            String name = font.plainSubstrByWidth(e.name, PODIUM_W - 2);
+            g.drawCenteredString(font, name, x + PODIUM_W / 2, hy + head + 3, 0xFFFFFFFF);
+            g.drawCenteredString(font, font.plainSubstrByWidth(DonationParser.format(e.total, c), PODIUM_W + 6),
+                    x + PODIUM_W / 2, hy + head + 13, i == 0 ? 0xFF7CFF8E : CREAM);
+            if (inRect(mx, my, x, hy, PODIUM_W, PODIUM_BASE - hy)) {
+                g.setComponentTooltipForNextFrame(font, List.of(Component.literal("§l" + e.name),
+                        Component.literal("Gesamt: §a" + DonationParser.format(e.total, c)),
+                        Component.literal("Spenden: " + e.count),
+                        Component.literal("Größte Spende: " + DonationParser.format(e.biggest, c))), mx, my);
+            }
+        }
+
+        // Statistik rechts
+        int sx = width / 2 + 120, sy = 76;
+        g.fill(sx, sy, sx + 94, sy + 62, CARD_DARK);
+        g.fill(sx, sy, sx + 94, sy + 1, GOLD);
+        double biggest = list.stream().mapToDouble(x -> x.biggest).max().orElse(0);
+        g.drawString(font, "Spender: §f" + list.size(), sx + 5, sy + 6, MUTED, false);
+        g.drawString(font, "Gesamt:", sx + 5, sy + 18, MUTED, false);
+        g.drawString(font, font.plainSubstrByWidth(DonationParser.format(DonoAlertClient.TOP.sum(), c), 86), sx + 5, sy + 28, 0xFF7CFF8E, false);
+        g.drawString(font, "Größte Spende:", sx + 5, sy + 40, MUTED, false);
+        g.drawString(font, font.plainSubstrByWidth(DonationParser.format(biggest, c), 86), sx + 5, sy + 50, CREAM, false);
+
+        // Plaetze 4+
+        int x0 = x0();
+        g.drawString(font, "#", x0 + 4, TOP_LIST_Y - 10, GOLD_LIGHT, true);
+        g.drawString(font, "Spieler", x0 + 40, TOP_LIST_Y - 10, GOLD_LIGHT, true);
+        g.drawString(font, "Gesamt", x0 + 170, TOP_LIST_Y - 10, GOLD_LIGHT, true);
+        g.drawString(font, "Spenden", x0 + 270, TOP_LIST_Y - 10, GOLD_LIGHT, true);
+        g.drawString(font, "Größte", x0 + 320, TOP_LIST_Y - 10, GOLD_LIGHT, true);
+        int rest = list.size() - 3;
+        for (int i = 0; i < Math.min(topRows, rest - topScroll); i++) {
+            int idx = 3 + topScroll + i;
+            Leaderboard.Entry e = list.get(idx);
+            int y = TOP_LIST_Y + i * TOP_ROW;
+            float in = AlertRenderer.clamp((since - 0.3f - i * 0.04f) / 0.3f);
+            int off = (int) ((1 - AlertRenderer.easeOutCubic(in)) * 40);
+            g.fill(x0 - 2 + off, y, x0 + ROW_W + off, y + TOP_ROW - 1, i % 2 == 0 ? CARD : CARD_DARK);
+            g.drawString(font, "#" + (idx + 1), x0 + 4 + off, y + 4, MUTED, false);
+            AlertRenderer.drawHead(g, font, e.name, x0 + 26 + off, y + 2, 11);
+            g.drawString(font, font.plainSubstrByWidth(e.name, 125), x0 + 40 + off, y + 4, 0xFFFFFFFF, false);
+            g.drawString(font, font.plainSubstrByWidth(DonationParser.format(e.total, c), 96), x0 + 170 + off, y + 4, 0xFF7CFF8E, false);
+            g.drawString(font, e.count + "x", x0 + 270 + off, y + 4, CREAM, false);
+            g.drawString(font, font.plainSubstrByWidth(DonationParser.format(e.biggest, c), 76), x0 + 320 + off, y + 4, MUTED, false);
+        }
+        if (rest <= 0) g.drawCenteredString(font, "Ab Platz 4 erscheinen die Spender hier", width / 2, TOP_LIST_Y + 4, 0xFF8A7058);
+        if (rest > topRows) {
+            g.drawString(font, (topScroll + 4) + "-" + Math.min(list.size(), topScroll + 3 + topRows) + " von " + list.size()
+                    + "  (Mausrad)", x0, height - 40, MUTED, false);
         }
     }
 
@@ -567,6 +789,7 @@ public class DonoConfigScreen extends Screen {
         if (tab == 0) renderTierCards(g, t);
         else if (tab == 1) renderGeneralCard(g);
         else if (tab == 2) renderTemplates(g, mouseX, mouseY, t);
+        else if (tab == 3) renderTop(g, mouseX, mouseY, t);
         else renderSocials(g, mouseX, mouseY, t);
 
         super.render(g, mouseX, mouseY, delta);
@@ -785,6 +1008,13 @@ public class DonoConfigScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        if (tab == 3 && sy != 0) {
+            int rest = Math.max(0, DonoAlertClient.TOP.size() - 3);
+            int before = topScroll;
+            topScroll = Mth.clamp(topScroll - (int) Math.signum(sy), 0, Math.max(0, rest - topRows));
+            if (before != topScroll) rebuildWidgets();
+            return true;
+        }
         if (tab == 2 && sy != 0) {
             int totalRows = (AnimStyle.values().length + 1) / 2;
             int before = templateScroll;

@@ -84,6 +84,12 @@ public class DonoConfig {
     public String currency = "$";
     public boolean currencyBeforeAmount = false;
     public boolean showSessionTotal = true;
+    /** Dauerhafte Anzeige "Top-Spender" im HUD */
+    public boolean showTopSpender = true;
+    /** Grosse Ansage, wenn jemand neuer Top-Spender wird */
+    public boolean announceTopSpender = true;
+    /** /donoalert test zaehlt fuer die Top-Liste mit */
+    public boolean topCountTests = false;
     public boolean totemAnimation = true;
     public boolean debug = false;
 

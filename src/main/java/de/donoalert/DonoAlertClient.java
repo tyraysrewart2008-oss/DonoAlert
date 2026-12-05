@@ -38,6 +38,7 @@ public class DonoAlertClient implements ClientModInitializer {
     public static DonoConfig config;
     public static final DonationParser PARSER = new DonationParser();
     public static final AlertRenderer RENDERER = new AlertRenderer();
+    public static Leaderboard TOP;
     private static final Random RANDOM = new Random();
 
     private record Scheduled(long at, Runnable action) {}
@@ -51,6 +52,7 @@ public class DonoAlertClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         config = DonoConfig.load();
+        TOP = Leaderboard.load();
         PARSER.load(config);
 
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> onServerMessage(message.getString(), overlay));
@@ -96,6 +98,21 @@ public class DonoAlertClient implements ClientModInitializer {
                             return 1;
                         }))
                         .then(literal("demo").executes(ctx -> { playDemo(); return 1; }))
+                        .then(literal("top").executes(ctx -> {
+                            List<Leaderboard.Entry> list = TOP.sorted();
+                            if (list.isEmpty()) {
+                                ctx.getSource().sendFeedback(Component.literal("[DonoAlert] Die Top-Liste ist noch leer").withStyle(ChatFormatting.GRAY));
+                                return 1;
+                            }
+                            ctx.getSource().sendFeedback(Component.literal("===== Top-Spender =====").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+                            for (int i = 0; i < Math.min(10, list.size()); i++) {
+                                Leaderboard.Entry e = list.get(i);
+                                ChatFormatting c = i == 0 ? ChatFormatting.GOLD : i == 1 ? ChatFormatting.WHITE : i == 2 ? ChatFormatting.RED : ChatFormatting.GRAY;
+                                ctx.getSource().sendFeedback(Component.literal("#" + (i + 1) + "  " + e.name + "  -  " + DonationParser.format(e.total, config)
+                                        + "  (" + e.count + "x)").withStyle(c));
+                            }
+                            return 1;
+                        }))
                         .then(literal("debug").executes(ctx -> {
                             config.debug = !config.debug;
                             config.save();
@@ -150,10 +167,28 @@ public class DonoAlertClient implements ClientModInitializer {
         }
     }
 
+    /** Traegt eine Spende in die Top-Liste ein und kuendigt einen neuen Top-Spender an. */
+    public static void recordTop(String player, double amount, boolean bigAnimation) {
+        Leaderboard.Result r = TOP.record(player, amount);
+        if (!r.newLeader() || !config.announceTopSpender) return;
+        // Bei grossen Animationen erst etwas spaeter, damit sich nichts ueberschneidet
+        long delay = bigAnimation ? 1800 : 700;
+        String name = r.entry().name;
+        double total = r.entry().total;
+        String prev = r.previousLeader();
+        schedule(delay, () -> {
+            RENDERER.announceLeader(name, total, prev);
+            sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 0.9f);
+            schedule(250, () -> sound(SoundEvents.BELL_BLOCK, 1.5f, 0.7f));
+        });
+    }
+
     private static int test(CommandContext<FabricClientCommandSource> ctx, String name) {
         try {
             double amount = DonationParser.parseAmount(StringArgumentType.getString(ctx, "betrag"));
+            DonoConfig.TierSettings tier = config.tierFor(amount);
             trigger(name, amount);
+            if (config.topCountTests) recordTop(name, amount, tier != null && tier.style.isBig());
         } catch (Exception e) {
             ctx.getSource().sendError(Component.literal("Ungueltiger Betrag, z.B. 5000, 100k, 1.5m"));
         }
@@ -196,7 +231,9 @@ public class DonoAlertClient implements ClientModInitializer {
         if (key.equals(lastKey) && now - lastTime < (overlay ? 3000 : 400)) return;
         lastKey = key;
         lastTime = now;
+        DonoConfig.TierSettings tier = config.tierFor(amount);
         trigger(player, amount);
+        recordTop(player, amount, tier != null && tier.style.isBig());
     }
 
     /** Wenn true, werden die eingebauten Sounds stumm geschaltet (eigener Sound laeuft). */
