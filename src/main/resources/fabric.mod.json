@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "donoalert",
+  "version": "${version}",
+  "name": "DonoAlert",
+  "description": "Zeigt eingehende Zahlungen (/pay) als Alert oben rechts an - und bei grossen Betraegen krasse Animationen.",
+  "authors": ["DonoAlert"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["de.donoalert.DonoAlertClient"] },
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "~1.21.11",
+    "fabric-api": "*",
+    "java": ">=21"
+  }
+}
