@@ -22,7 +22,7 @@ import java.util.function.DoubleFunction;
 
 public class DonoConfigScreen extends Screen {
     static final String MOD_TITLE = "SchokoBube's Payment Mod";
-    static final String VERSION = "v1.5.0";
+    static final String VERSION = "v1.6.0";
 
     // Schoko-Farben
     static final int GOLD = 0xFFE8B04A, GOLD_LIGHT = 0xFFFFE3A0, CREAM = 0xFFF5E6C8, MUTED = 0xFFB89A78;
@@ -97,9 +97,9 @@ public class DonoConfigScreen extends Screen {
     protected void init() {
         rows.clear();
         int cx = width / 2;
-        String[] tabs = {"Stufen & Animationen", "Allgemein", "Socials"};
-        int[] tw = {150, 100, 100};
-        int tx = cx - (150 + 100 + 100 + 8) / 2;
+        String[] tabs = {"Stufen & Animationen", "Allgemein", "Templates", "Socials"};
+        int[] tw = {136, 78, 78, 78};
+        int tx = cx - (136 + 78 * 3 + 12) / 2;
         for (int i = 0; i < tabs.length; i++) {
             int idx = i;
             addRenderableWidget(Button.builder(Component.literal(tab == i ? "§6§l★ " + tabs[i] : tabs[i]), b -> switchTab(idx))
@@ -107,7 +107,10 @@ public class DonoConfigScreen extends Screen {
             tx += tw[i] + 4;
         }
 
-        if (tab == 0) initTiers(); else if (tab == 1) initGeneral(); else initSocials();
+        if (tab == 0) initTiers();
+        else if (tab == 1) initGeneral();
+        else if (tab == 2) initTemplates();
+        else initSocials();
 
         int by = height - 26;
         int bx = cx - 158;
@@ -191,7 +194,7 @@ public class DonoConfigScreen extends Screen {
 
             addRenderableWidget(CycleButton.builder(AnimStyle::component, ts.style)
                     .withValues(AnimStyle.values())
-                    .withTooltip(st -> Tooltip.create(Component.literal(describe(st))))
+                    .withTooltip(st -> Tooltip.create(Component.literal(st.describe())))
                     .displayOnlyValue()
                     .create(x0 + 214, y + 2, 84, 18, Component.literal("Animation"), (b, v) -> ts.style = v));
 
@@ -218,7 +221,6 @@ public class DonoConfigScreen extends Screen {
 
             addRenderableWidget(Button.builder(Component.literal("▶"), b -> {
                 save();
-                onClose();
                 DonoAlertClient.trigger("TestSpieler", Math.max(1, ts.threshold));
             }).tooltip(Tooltip.create(Component.literal(ts.enabled ? "Diese Stufe testen" : "Stufe ist aus - zum Testen erst einschalten")))
                     .bounds(x0 + 368, y + 2, 22, 18).build()).active = ts.enabled;
@@ -261,18 +263,6 @@ public class DonoConfigScreen extends Screen {
         scroll = Math.max(0, tiers.indexOf(t) - visibleRows + 1);
         rebuildWidgets();
         showStatus("Neue Stufe hinzugefügt - stell Betrag, Farbe und Animation ein");
-    }
-
-    private static String describe(AnimStyle s) {
-        return switch (s) {
-            case NONE -> "Nur der Alert oben in der Ecke mit Sound.";
-            case GLOW -> "Leuchtender, pulsierender Alert mit Level-up-Sound.";
-            case BURST -> "Blitz, riesiger Betrag und eine Münz-Explosion.";
-            case PARTY -> "Konfetti-Regen, Totem-Animation und Feuerwerk.";
-            case JACKPOT -> "Ein Spielautomat fällt herunter, der Hebel wird gezogen, die Walzen drehen sich und stoppen einzeln. Dann JACKPOT mit Glühbirnen und Münzregen.";
-            case LEGEND -> "Herzschlag im Dunkeln, der Bildschirm reißt, ein Lichtstrahl kommt vom Himmel und eine Krone schlägt ein. Dazu Explosion, Feuerwerk und kreisende Edelsteine.";
-            case GALAXY -> "Hyperraum-Sprung, ein schwarzes Loch saugt alles ein, dann eine SUPERNOVA mit Glitch-Text und kreisenden Planeten.";
-        };
     }
 
     // ------------------------------------------------------------------ Tab: Allgemein
@@ -332,6 +322,95 @@ public class DonoConfigScreen extends Screen {
             rebuildWidgets();
             showStatus("Config-Datei neu geladen");
         }).bounds(rx, y, w, 20).build());
+    }
+
+    // ------------------------------------------------------------------ Tab: Templates
+
+    private static final int CARD_W = 200, CARD_H = 42, CARD_GAP = 6, TPL_TOP = 74;
+    private int templateScroll = 0;
+    private int templateRows = 1;
+
+    private int tplX(int col) { return width / 2 - CARD_W - CARD_GAP / 2 + col * (CARD_W + CARD_GAP); }
+    private int tplY(int row) { return TPL_TOP + row * (CARD_H + CARD_GAP); }
+
+    private void initTemplates() {
+        AnimStyle[] all = AnimStyle.values();
+        int totalRows = (all.length + 1) / 2;
+        templateRows = Math.max(1, (height - 34 - TPL_TOP) / (CARD_H + CARD_GAP));
+        templateScroll = Mth.clamp(templateScroll, 0, Math.max(0, totalRows - templateRows));
+        for (int i = templateScroll * 2; i < Math.min(all.length, (templateScroll + templateRows) * 2); i++) {
+            AnimStyle st = all[i];
+            int row = i / 2 - templateScroll, col = i % 2;
+            int x = tplX(col), y = tplY(row);
+            addRenderableWidget(Button.builder(Component.literal("▶ Vorschau"), b -> DonoAlertClient.preview(st))
+                    .tooltip(Tooltip.create(Component.literal(st.describe())))
+                    .bounds(x + CARD_W - 124, y + CARD_H - 19, 62, 16).build());
+            addRenderableWidget(Button.builder(Component.literal("§a+ Stufe"), b -> addTemplateTier(st))
+                    .tooltip(Tooltip.create(Component.literal("Fügt eine neue Stufe mit dieser Animation hinzu")))
+                    .bounds(x + CARD_W - 60, y + CARD_H - 19, 56, 16).build());
+        }
+        if (totalRows > templateRows) {
+            addRenderableWidget(Button.builder(Component.literal("▲"), b -> { templateScroll--; rebuildWidgets(); })
+                    .bounds(width / 2 + CARD_W + 8, TPL_TOP, 16, 16).build()).active = templateScroll > 0;
+            addRenderableWidget(Button.builder(Component.literal("▼"), b -> { templateScroll++; rebuildWidgets(); })
+                    .bounds(width / 2 + CARD_W + 8, TPL_TOP + 20, 16, 16).build()).active = templateScroll < totalRows - templateRows;
+        }
+        if (DonoAlertClient.RENDERER.isPlayingBig()) {
+            addRenderableWidget(Button.builder(Component.literal("§c■ Stopp"), b -> { DonoAlertClient.stopAll(); rebuildWidgets(); })
+                    .tooltip(Tooltip.create(Component.literal("Vorschau beenden")))
+                    .bounds(width / 2 - CARD_W - CARD_GAP / 2 - 52, TPL_TOP, 46, 16).build());
+        }
+    }
+
+    private void addTemplateTier(AnimStyle st) {
+        save();
+        List<DonoConfig.TierSettings> tiers = cfg().tiers;
+        double amount = st.exampleAmount;
+        for (DonoConfig.TierSettings t : tiers) {
+            if (Math.abs(t.threshold - amount) < 0.5) {
+                double max = tiers.stream().mapToDouble(x -> x.threshold).max().orElse(amount);
+                amount = max * 2;
+                break;
+            }
+        }
+        tiers.add(new DonoConfig.TierSettings(amount, st.defaultColor, st.defaultTitle, st));
+        save();
+        showStatus("Stufe '" + st.label + "' ab " + DonationParser.format(amount, cfg()) + " hinzugefügt");
+    }
+
+    private void renderTemplates(GuiGraphics g, int mx, int my, float t) {
+        AnimStyle[] all = AnimStyle.values();
+        float since = (System.currentTimeMillis() - tabTime) / 1000f;
+        for (int i = templateScroll * 2; i < Math.min(all.length, (templateScroll + templateRows) * 2); i++) {
+            AnimStyle st = all[i];
+            int row = i / 2 - templateScroll, col = i % 2;
+            int x = tplX(col), y = tplY(row);
+            float in = AlertRenderer.easeOutBack(AlertRenderer.clamp((since - (i - templateScroll * 2) * 0.05f) / 0.4f));
+            int off = (int) ((1 - in) * 30);
+            int c = DonoConfig.parseColor(st.defaultColor, t + i * 0.3f);
+            boolean hover = inRect(mx, my, x, y, CARD_W, CARD_H);
+            g.fill(x - 1, y - 1 + off, x + CARD_W + 1, y + CARD_H + 1 + off, AlertRenderer.argb(hover ? 0.9f : 0.35f, c & 0xFFFFFF));
+            g.fillGradient(x, y + off, x + CARD_W, y + CARD_H + off, 0xF0331F10, 0xF01C110A);
+            // animiertes Symbol
+            float pulse = 1 + 0.12f * (float) Math.sin(t * 4 + i);
+            var pose = g.pose();
+            pose.pushMatrix();
+            pose.translate(x + 18, y + 21 + off);
+            pose.scale(pulse, pulse);
+            g.fill(-13, -13, 13, 13, AlertRenderer.argb(0.25f, c & 0xFFFFFF));
+            g.fill(-11, -11, 11, 11, 0xFF120A05);
+            pose.rotate((float) Math.sin(t * 2 + i) * 0.15f);
+            pose.scale(2f, 2f);
+            g.drawString(font, st.icon, -font.width(st.icon) / 2, -4, c, true);
+            pose.popMatrix();
+            g.drawString(font, "§l" + st.label, x + 36, y + 5 + off, GOLD_LIGHT, true);
+            g.drawString(font, st.shortDesc, x + 36, y + 16 + off, MUTED, false);
+            if (st.isBig()) g.drawString(font, (st.durationMs / 1000) + "s", x + 36, y + 29 + off, 0xFF8A7058, false);
+        }
+        int totalRows = (all.length + 1) / 2;
+        if (totalRows > templateRows) {
+            g.drawString(font, "Mausrad zum Scrollen", width / 2 + CARD_W + 8, TPL_TOP + 42, MUTED, false);
+        }
     }
 
     // ------------------------------------------------------------------ Tab: Socials
@@ -487,6 +566,7 @@ public class DonoConfigScreen extends Screen {
 
         if (tab == 0) renderTierCards(g, t);
         else if (tab == 1) renderGeneralCard(g);
+        else if (tab == 2) renderTemplates(g, mouseX, mouseY, t);
         else renderSocials(g, mouseX, mouseY, t);
 
         super.render(g, mouseX, mouseY, delta);
@@ -500,6 +580,9 @@ public class DonoConfigScreen extends Screen {
                 g.fill(b.getX() + 5, b.getY() + 5, b.getX() + b.getWidth() - 5, b.getY() + b.getHeight() - 5, c);
             }
         }
+
+        // Alerts/Animationen (Tests + Vorschau) direkt ueber dem Menue anzeigen
+        DonoAlertClient.RENDERER.renderOverlay(g);
 
         // kurzer Farb-Blitz beim Umschalten
         float tf = (System.currentTimeMillis() - toggleTime) / 400f;
@@ -634,7 +717,7 @@ public class DonoConfigScreen extends Screen {
             x += font.width(ch);
         }
         pose.popMatrix();
-        String sub = "Spenden-Alerts  •  " + VERSION + "  •  Menü-Taste: K";
+        String sub = "Spenden-Alerts  •  " + VERSION + "  •  Menü-Taste: " + DonoAlertClient.menuKeyName();
         int subA = (int) (AlertRenderer.clamp((open - 0.4f) / 0.4f) * 255);
         if (!cfg().enabled) {
             String msg = "⚠ MOD DEAKTIVIERT - Zahlungen werden ignoriert ⚠";
@@ -702,6 +785,13 @@ public class DonoConfigScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        if (tab == 2 && sy != 0) {
+            int totalRows = (AnimStyle.values().length + 1) / 2;
+            int before = templateScroll;
+            templateScroll = Mth.clamp(templateScroll - (int) Math.signum(sy), 0, Math.max(0, totalRows - templateRows));
+            if (before != templateScroll) rebuildWidgets();
+            return true;
+        }
         if (tab == 0 && cfg().tiers.size() > visibleRows && sy != 0) {
             int before = scroll;
             scroll = Mth.clamp(scroll - (int) Math.signum(sy), 0, cfg().tiers.size() - visibleRows);

@@ -8,23 +8,24 @@ Minecraft-Mod für **1.21.11 (Fabric)**. Zeigt eingehende Zahlungen (`/pay`) obe
 
 ## Download
 
-**[DonoAlert-1.5.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.5.0.jar)**
+**[DonoAlert-1.6.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.6.0.jar)**
 
 ## Installation
 
 1. Fabric Loader für 1.21.11 installieren: https://fabricmc.net/use
 2. [Fabric API](https://modrinth.com/mod/fabric-api) für 1.21.11 in den `mods`-Ordner legen.
-3. `DonoAlert-1.5.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
+3. `DonoAlert-1.6.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
 
 ## Einstellungs-Menü
 
-Drück **K** (änderbar unter Optionen › Steuerung › Tastenbelegung › DonoAlert), gib `/donoalert` ein oder öffne es über **Mod Menu**. Dort klickst du bei der Mod auf das Zahnrad.
+Drück **K** (die aktuelle Taste steht oben im Menü; änderbar unter Optionen › Steuerung › Tastenbelegung › DonoAlert), gib `/donoalert` ein oder öffne es über **Mod Menu**. Dort klickst du bei der Mod auf das Zahnrad.
 
 - **Mod an/aus:** Unten links im Menü schaltet „Mod: AN / AUS“ die ganze Mod ein oder aus. Das geht auch mit `/donoalert an` und `/donoalert aus`.
 - **Stufen & Animationen:** beliebig viele Stufen mit **+ Neue Stufe** anlegen und mit ✕ löschen. Für jede Stufe stellst du den Betrag, die Farbe, den Titel und die **Animation** ein. Mit ▶ testest du die Stufe.
 - **Farbwähler:** ein Farbfeld (oben links weiß, oben rechts die volle Farbe, unten schwarz) mit Farbton-Leiste, Hex-Eingabe, Palette und Regenbogen-Schalter.
 - **Pro Stufe außerdem:** an/aus-Schalter (✔/✕), **Dauer** in Sekunden (leer = automatisch) und ein **eigener Sound** (♪).
 - **Eigene Sounds:** Klick auf ♪ und zieh eine `.mp3`, `.ogg` oder `.wav` Datei ins Minecraft-Fenster. Die Dateien liegen danach in `config/donoalert/sounds`. Mit „Standard-Sounds dazu“ laufen die eingebauten Sounds zusätzlich.
+- **Templates:** Alle 12 Animationen als Karten. Mit **▶ Vorschau** siehst du die Animation direkt über dem Menü, mit **+ Stufe** übernimmst du sie als neue Stufe.
 - **Socials:** Twitch und TikTok von SchokoBube.
 - **Allgemein:** Sounds, Lautstärke, Anzeigedauer, Animationsgröße, Position, Blitz, Totem, Session-Summe, Währung und Debug-Modus.
 
@@ -38,6 +39,11 @@ Drück **K** (änderbar unter Optionen › Steuerung › Tastenbelegung › Dono
 | Konfetti-Party | Konfetti, Totem, Feuerwerk |
 | **Jackpot** (ab 5 Mio) | Ein Spielautomat fällt herunter, der Hebel wird gezogen, die Walzen rattern und stoppen einzeln. Dann JACKPOT mit Glühbirnen, Goldstrahlen und Münzfontänen |
 | **Legendär** (ab 10 Mio) | Herzschlag im Dunkeln, der Bildschirm bekommt Risse, ein Lichtstrahl kommt vom Himmel und eine Krone schlägt ein. Dazu Explosion, Schockwellen, Feuerwerk und kreisende Edelsteine |
+| **Raketenstart** (neu) | Countdown, eine Rakete startet mit Flammen und Rauch und explodiert oben als Feuerwerk mit deinem Namen |
+| **Geldregen** (neu) | Geldscheine und Münzen regnen vom Himmel, der Betrag wird hochgezählt |
+| **Gewitter** (neu) | Dunkler Himmel, Blitze schlagen ein und der Name erscheint im Blitzlicht |
+| **Inferno** (neu) | Flammenwand von unten, Funken und glühender Text |
+| **Schoko-Explosion** (neu) | SchokoBube erscheint, Schokostücke fliegen durch die Gegend und Noten tanzen |
 | **Galaxie** (ab 20 Mio) | Hyperraum-Sprung, ein schwarzes Loch saugt alles ein, dann eine SUPERNOVA mit Regenbogen-Ringen, Glitch-Text „GOTT-MODUS“ und kreisenden Planeten |
 
 Jede Animation kann jeder Stufe zugewiesen werden.

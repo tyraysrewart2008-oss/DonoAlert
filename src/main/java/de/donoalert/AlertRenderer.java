@@ -6,6 +6,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Matrix3x2fStack;
 
@@ -17,6 +19,7 @@ import java.util.Random;
 
 public final class AlertRenderer {
     static final float TAU = (float) (Math.PI * 2);
+    private static final Identifier MASCOT = Identifier.fromNamespaceAndPath("donoalert", "textures/gui/schokobube.png");
 
     private final List<Toast> toasts = new ArrayList<>();
     private final ArrayDeque<Donation> bigQueue = new ArrayDeque<>();
@@ -59,6 +62,11 @@ public final class AlertRenderer {
         float[] xs, ys;
     }
 
+    /** Geldschein fuer den Geldregen. */
+    private static final class Note {
+        float x0, t0, speed, sway, phase;
+    }
+
     private static final class Big {
         final Donation d;
         final long start;
@@ -68,6 +76,7 @@ public final class AlertRenderer {
         final List<Star> stars = new ArrayList<>();
         final List<Star> spiral = new ArrayList<>();
         final List<Crack> cracks = new ArrayList<>();
+        final List<Note> notes = new ArrayList<>();
         String amountText = "";
         float[] reelStops = new float[0];
         float hit;
@@ -88,7 +97,7 @@ public final class AlertRenderer {
         long now = System.currentTimeMillis();
         sessionTotal += d.amount();
         long dur = d.tier().duration > 0 ? (long) (d.tier().duration * 1000)
-                : (long) (cfg.toastSeconds * 1000) + d.style().ordinal() * 1500L;
+                : (long) (cfg.toastSeconds * 1000) + d.style().glowLevel() * 1500L;
         toasts.add(new Toast(d, now, dur));
         while (toasts.size() > Math.max(1, cfg.maxToasts)) toasts.remove(0);
         if (d.style().isBig()) bigQueue.add(d);
@@ -114,7 +123,15 @@ public final class AlertRenderer {
         return (s.length == 0 ? 1.4f : s[s.length - 1]) + 0.25f;
     }
 
+    /** HUD-Aufruf. Ist das Einstellungs-Menue offen, zeichnet das Menue die Alerts selbst obendrauf. */
     public void render(GuiGraphics g, DeltaTracker delta) {
+        if (Minecraft.getInstance().screen instanceof DonoConfigScreen) return;
+        renderOverlay(g);
+    }
+
+    public boolean isPlayingBig() { return currentBig != null || !bigQueue.isEmpty(); }
+
+    public void renderOverlay(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         long now = System.currentTimeMillis();
         if (currentBig != null && now - currentBig.start > currentBig.duration) currentBig = null;
@@ -124,6 +141,11 @@ public final class AlertRenderer {
                 case JACKPOT -> renderJackpot(g, mc.font, now);
                 case LEGEND -> renderLegend(g, mc.font, now);
                 case GALAXY -> renderGalaxy(g, mc.font, now);
+                case ROCKET -> renderRocket(g, mc.font, now);
+                case MONEY_RAIN -> renderMoneyRain(g, mc.font, now);
+                case THUNDER -> renderThunder(g, mc.font, now);
+                case INFERNO -> renderInferno(g, mc.font, now);
+                case SCHOKO -> renderSchoko(g, mc.font, now);
                 default -> renderClassic(g, mc.font, now);
             }
         }
@@ -146,6 +168,9 @@ public final class AlertRenderer {
                 case JACKPOT -> jackpotHit(amountText) + 1.5f;
                 case LEGEND -> 3.8f;
                 case GALAXY -> 5.8f;
+                case ROCKET -> 4.5f;
+                case THUNDER -> 3.5f;
+                case SCHOKO -> 3f;
                 case PARTY -> 2f;
                 default -> 1.5f;
             };
@@ -208,6 +233,94 @@ public final class AlertRenderer {
                     burst(b, 0.08f + random.nextFloat() * 0.84f, 0.08f + random.nextFloat() * 0.5f,
                             b.hit + 0.9f + i * 0.6f, 45, 60, 240, false, hue, 0.1f, 1.8f);
                 }
+            }
+            case ROCKET -> {
+                b.hit = 2.6f;
+                for (int i = 0; i < 40; i++) {           // Rauch auf der Startrampe
+                    P p = new P();
+                    p.ox = 0.5f; p.oy = 0.93f; p.t0 = 0.2f + random.nextFloat() * 1.2f;
+                    p.vx = (random.nextFloat() - 0.5f) * 220; p.vy = -random.nextFloat() * 40;
+                    p.grav = 20; p.life = 1.8f; p.size = 4 + random.nextInt(5);
+                    p.color = 0xFF000000 | lerpRgb(0x777777, 0xDDDDDD, random.nextFloat());
+                    b.parts.add(p);
+                }
+                for (int i = 0; i < 110; i++) {          // Rauchspur
+                    P p = new P();
+                    p.t0 = 1.2f + i / 110f * (b.hit - 1.2f);
+                    p.ox = 0.5f + (random.nextFloat() - 0.5f) * 0.01f;
+                    p.oy = rocketY(p.t0, b.hit) + 0.05f;
+                    p.vx = (random.nextFloat() - 0.5f) * 50; p.vy = 10 + random.nextFloat() * 30;
+                    p.grav = -10; p.life = 1.4f; p.size = 3 + random.nextInt(4);
+                    p.color = 0xFF000000 | lerpRgb(0x8A8A8A, 0xEEEEEE, random.nextFloat());
+                    b.parts.add(p);
+                }
+                burst(b, 0.5f, 0.3f, b.hit, 240, 100, 520, true, base, 0.15f, 3.5f);
+                float[][] extra = {{0.28f, 0.25f}, {0.72f, 0.22f}, {0.5f, 0.14f}, {0.18f, 0.38f}, {0.82f, 0.36f}, {0.4f, 0.2f}, {0.6f, 0.3f}};
+                for (int i = 0; i < extra.length; i++) {
+                    int hue = hsv(random.nextFloat(), 0.8f, 1f) & 0xFFFFFF;
+                    burst(b, extra[i][0], extra[i][1], b.hit + 0.5f + i * 0.45f, 55, 60, 240, false, hue, 0.05f, 2f);
+                }
+                rain(b, 90, true, base, 0.35f);
+            }
+            case MONEY_RAIN -> {
+                b.hit = 0.6f;
+                for (int i = 0; i < 150; i++) {
+                    Note n = new Note();
+                    n.x0 = random.nextFloat();
+                    n.t0 = random.nextFloat() * 4f;
+                    n.speed = 70 + random.nextFloat() * 90;
+                    n.sway = 8 + random.nextFloat() * 22;
+                    n.phase = random.nextFloat() * TAU;
+                    b.notes.add(n);
+                }
+                burst(b, 0.5f, 0.42f, b.hit, 90, 100, 380, false, 0xFFD700, 0.9f, 2.8f);
+            }
+            case THUNDER -> {
+                b.hit = 1.5f;
+                float[] times = {0.45f, 0.95f, 1.5f, 2.7f, 3.8f, 5.0f, 6.2f, 7.3f};
+                for (float tm : times) {
+                    boolean main = tm == b.hit;
+                    float tx = main ? 0.5f : 0.08f + random.nextFloat() * 0.84f;
+                    float ty = main ? 0.44f : 0.55f + random.nextFloat() * 0.4f;
+                    addBolt(b, tm, tx, ty, true);
+                    for (int k = 0; k < (main ? 3 : 1); k++) addBolt(b, tm, tx, ty, false);
+                }
+                rain(b, 160, false, 0xA8C8FF, 0f);
+                burst(b, 0.5f, 0.44f, b.hit, 120, 120, 480, false, 0x9FE6FF, 0f, 1.6f);
+            }
+            case INFERNO -> {
+                b.hit = 0.8f;
+                for (int i = 0; i < 280; i++) {
+                    Star s = new Star();
+                    s.r0 = random.nextFloat();
+                    s.speed = 0.55f + random.nextFloat() * 0.7f;
+                    s.twinkle = random.nextFloat() * 10f;
+                    s.angle = 0.6f + random.nextFloat() * 0.4f;
+                    b.stars.add(s);
+                }
+                burst(b, 0.5f, 0.4f, b.hit, 130, 120, 460, false, 0xFF8A00, 0.2f, 2.5f);
+            }
+            case SCHOKO -> {
+                b.hit = 1.0f;
+                for (int i = 0; i < 36; i++) {
+                    Star s = new Star();
+                    s.r0 = (i + random.nextFloat()) / 36f;
+                    s.speed = 0.25f + random.nextFloat() * 0.5f;
+                    s.twinkle = random.nextFloat() * 1.6f;
+                    s.angle = 5 + random.nextFloat() * 9;
+                    b.stars.add(s);
+                }
+                for (int i = 0; i < 140; i++) {
+                    P p = new P();
+                    double ang = random.nextDouble() * TAU, sp = 120 + random.nextDouble() * 380;
+                    p.ox = 0.5f; p.oy = 0.36f; p.t0 = b.hit + 0.2f;
+                    p.vx = (float) (Math.cos(ang) * sp); p.vy = (float) (Math.sin(ang) * sp) - 140;
+                    p.life = 3f; p.size = 3 + random.nextInt(4);
+                    p.coin = random.nextFloat() < 0.3f;
+                    p.color = 0xFF000000 | lerpRgb(0x3B1F0E, 0x8A5530, random.nextFloat());
+                    b.parts.add(p);
+                }
+                rain(b, 70, false, 0x5C3317, 0.25f);
             }
             default -> {}
         }
@@ -718,6 +831,462 @@ public final class AlertRenderer {
         }
     }
 
+
+    // =====================================================================================
+    // RAKETENSTART: Countdown, Rakete mit Rauchspur, riesiges Feuerwerk
+    // =====================================================================================
+
+    /** Hoehe der Rakete als Anteil der Bildschirmhoehe. */
+    private static float rocketY(float t, float hit) {
+        if (t < 1.2f) return 0.86f;
+        float u = clamp((t - 1.2f) / (hit - 1.2f));
+        return 0.86f - (0.86f - 0.3f) * u * u;
+    }
+
+    private static final String[] ROCKET_ART = {
+            "...R...",
+            "..RRR..",
+            "..WWW..",
+            ".WWBWW.",
+            ".WWWWW.",
+            ".WWWWW.",
+            "RWWWWWR",
+            "RR.F.RR",
+            "...F..."
+    };
+
+    private void renderRocket(GuiGraphics g, Font font, long now) {
+        Big b = currentBig;
+        DonoConfig cfg = DonoAlertClient.config;
+        DonoConfig.TierSettings tier = b.d.tier();
+        boolean rb = tier.isRainbow();
+        float S = cfg.animationScale;
+        int sw = g.guiWidth(), sh = g.guiHeight();
+        float t = (now - b.start) / 1000f, total = b.duration / 1000f;
+        float fade = fade(t, total);
+        float cx = sw / 2f, cy = sh * 0.42f;
+        int main = tier.color(t) & 0xFFFFFF;
+
+        g.fillGradient(0, 0, sw, sh, argb(0.55f * fade, 0x050A1E), argb(0.35f * fade, 0x101830));
+
+        // Countdown 3-2-1
+        if (t < 1.2f) {
+            int n = 3 - (int) (t / 0.4f);
+            float lt = (t % 0.4f) / 0.4f;
+            float sc = 6 * S * (1.4f - 0.4f * easeOutCubic(lt));
+            drawCentered(g, font, String.valueOf(n), cx, sh * 0.42f, sc, argb((1 - lt) * fade, 0xFFFFFF), false, t, true);
+        }
+
+        drawParticles(g, font, b, t, sw, sh, fade);
+
+        // Rakete
+        if (t < b.hit) {
+            float shake = t < 1.2f ? (t > 0.6f ? 1.5f : 0.5f) : 0.8f;
+            float rx = cx + jitter(shake);
+            float ry = rocketY(t, b.hit) * sh;
+            float k = 3.2f * S;
+            Matrix3x2fStack pose = g.pose();
+            pose.pushMatrix();
+            pose.translate(rx - ROCKET_ART[0].length() * k / 2f, ry - ROCKET_ART.length * k / 2f);
+            pose.scale(k, k);
+            for (int y = 0; y < ROCKET_ART.length; y++) {
+                for (int x = 0; x < ROCKET_ART[y].length(); x++) {
+                    char c = ROCKET_ART[y].charAt(x);
+                    if (c == '.') continue;
+                    int col = switch (c) {
+                        case 'R' -> 0xFFE23030;
+                        case 'B' -> 0xFF4AB8FF;
+                        case 'F' -> ((int) (t * 30)) % 2 == 0 ? 0xFFFFD040 : 0xFFFF7A00;
+                        default -> 0xFFF0F0F0;
+                    };
+                    g.fill(x, y, x + 1, y + 1, col);
+                }
+            }
+            if (t > 1.0f) {   // Flammenstrahl
+                int len = 2 + (int) (random.nextFloat() * 4) + (t > 1.2f ? 3 : 0);
+                g.fill(2, 9, 5, 9 + len, argb(0.9f, 0xFF9A00));
+                g.fill(3, 9, 4, 9 + len + 2, argb(0.95f, 0xFFF2A0));
+            }
+            pose.popMatrix();
+        } else {
+            float e = t - b.hit;
+            if (cfg.screenFlash && e < 0.45f) g.fill(0, 0, sw, sh, argb((1 - e / 0.45f) * 0.8f, 0xFFFFFF));
+            for (float st : new float[]{0f, 0.2f}) {
+                float le = e - st;
+                if (le > 0 && le < 1.3f) ring(g, cx, sh * 0.3f, le * 560 * S, 4 * S, argb((1 - le / 1.3f) * fade, lerpRgb(main, 0xFFFFFF, 0.5f)));
+            }
+            drawRain(g, font, b, t, sw, sh, fade * clamp((e - 0.8f) / 1f));
+
+            float pop = e < 0.7f ? easeOutElastic(clamp(e / 0.7f)) : 1f;
+            String title = tier.title;
+            int tc = rb ? hsv((t * 1.2f) % 1f, 0.6f, 1f) & 0xFFFFFF : lerpRgb(main, 0xFFFFFF, 0.4f);
+            drawCentered(g, font, title, cx, cy - 46 * S, fit(2.6f * S * pop, font, title, sw), argb(fade, tc), false, t, true);
+            String amountText = "+" + DonationParser.format(b.d.amount() * easeOutCubic(clamp(e / 1.8f)), cfg);
+            float scale = fit(5.2f * S * pop * (1 + 0.04f * (float) Math.sin(t * 9)), font, amountText, sw);
+            drawCentered(g, font, amountText, cx, cy, scale, argb(fade, main), rb, t, true);
+            // Glitzer um den Betrag
+            float halfW = font.width(amountText) * scale / 2f;
+            for (int i = 0; i < 10; i++) {
+                float ph = (t * 1.5f + i * 0.17f) % 1f;
+                float a = (float) Math.sin(ph * Math.PI) * fade;
+                float gx = cx + (float) Math.cos(i * 2.4f + (int) (t * 1.5f + i * 0.17f)) * (halfW + 10 * S);
+                float gy = cy + (float) Math.sin(i * 1.7f + (int) (t * 1.5f + i * 0.17f)) * 18 * S;
+                int c = argb(a, 0xFFFFFF);
+                g.fill((int) gx, (int) gy - 2, (int) gx + 1, (int) gy + 3, c);
+                g.fill((int) gx - 2, (int) gy, (int) gx + 3, (int) gy + 1, c);
+            }
+            drawCentered(g, font, "von " + b.d.player(), cx, cy + 5 * scale + 16 * S, 2f * S * Math.min(1, pop), argb(fade, 0xFFFFFF), false, t, true);
+        }
+    }
+
+    // =====================================================================================
+    // GELDREGEN: Geldscheine flattern herab, stapeln sich, goldenes Banner
+    // =====================================================================================
+
+    private void renderMoneyRain(GuiGraphics g, Font font, long now) {
+        Big b = currentBig;
+        DonoConfig cfg = DonoAlertClient.config;
+        DonoConfig.TierSettings tier = b.d.tier();
+        boolean rb = tier.isRainbow();
+        float S = cfg.animationScale;
+        int sw = g.guiWidth(), sh = g.guiHeight();
+        float t = (now - b.start) / 1000f, total = b.duration / 1000f;
+        float fade = fade(t, total);
+        float cx = sw / 2f, cy = sh * 0.4f;
+        int main = tier.color(t) & 0xFFFFFF;
+
+        g.fill(0, 0, sw, sh, argb(0.45f * fade, 0x031A08));
+
+        // Stapel unten
+        float pileH = clamp((t - 0.8f) / 3.5f) * sh * 0.13f * S;
+        if (pileH > 1) {
+            int rowH = (int) Math.max(4, 7 * S);
+            int rows = (int) (pileH / rowH) + 1;
+            for (int r = 0; r < rows; r++) {
+                int y = (int) (sh - (r + 1) * rowH);
+                for (int x = (r % 2) * 9 - 9; x < sw; x += 18) {
+                    int c = ((x / 18 + r) % 3 == 0) ? 0x2E8B3A : 0x3DAA4E;
+                    g.fill(x, y, x + 17, y + rowH - 1, argb(fade, c));
+                    g.fill(x + 6, y + 1, x + 11, y + rowH - 2, argb(fade * 0.6f, 0x1E5E28));
+                }
+            }
+        }
+
+        // fallende Scheine
+        Matrix3x2fStack pose = g.pose();
+        float k = 1.4f * S;
+        for (Note n : b.notes) {
+            float lt = t - n.t0;
+            if (lt < 0) continue;
+            float y = -20 + lt * n.speed;
+            if (y > sh - pileH - 4) continue;
+            float x = n.x0 * sw + (float) Math.sin(lt * 2.2f + n.phase) * n.sway;
+            pose.pushMatrix();
+            pose.translate(x, y);
+            pose.rotate((float) Math.sin(lt * 3 + n.phase) * 0.7f);
+            pose.scale(k, k * (0.6f + 0.4f * Math.abs((float) Math.cos(lt * 4 + n.phase))));
+            g.fill(-9, -5, 9, 5, argb(fade, 0x1E5E28));
+            g.fill(-8, -4, 8, 4, argb(fade, 0x3DAA4E));
+            g.fill(-3, -3, 3, 3, argb(fade, 0x2E8B3A));
+            g.drawString(font, "$", -2, -4, argb(fade, 0xD8F5C8), false);
+            pose.popMatrix();
+        }
+
+        drawParticles(g, font, b, t, sw, sh, fade);
+
+        // goldenes Banner
+        String amountText = "+" + DonationParser.format(b.d.amount() * easeOutCubic(clamp((t - 0.5f) / 2f)), cfg);
+        float scale = fit(4.2f * S, font, amountText, (int) (sw * 0.8f));
+        float open = easeOutBack(clamp((t - 0.35f) / 0.6f));
+        float bw = (font.width(amountText) * scale + 50 * S) * open;
+        float bh = 12 * scale + 8 * S;
+        if (bw > 4) {
+            int x1 = (int) (cx - bw / 2), x2 = (int) (cx + bw / 2), y1 = (int) (cy - bh / 2), y2 = (int) (cy + bh / 2);
+            int tail = (int) (18 * S);
+            // Baender hinten
+            g.fill(x1 - tail, y1 + 6, x1 + 4, y2 + 6, argb(fade, 0xA8741A));
+            g.fill(x2 - 4, y1 + 6, x2 + tail, y2 + 6, argb(fade, 0xA8741A));
+            // Hauptbanner
+            g.fillGradient(x1, y1, x2, y2, argb(fade, 0xF8DC5A), argb(fade, 0xC9961E));
+            g.fill(x1, y1, x2, y1 + 1, argb(fade, 0xFFF6C0));
+            g.fill(x1, y2 - 1, x2, y2, argb(fade, 0x7A520E));
+            // Glanz
+            float sx = x1 + ((t * 0.6f) % 1.5f) * (x2 - x1 + 40) - 20;
+            for (int i = 0; i < 16; i++) {
+                int px = (int) sx + i;
+                if (px < x1 || px >= x2) continue;
+                g.fill(px, y1, px + 1, y2, argb(0.35f * (1 - Math.abs(i - 8) / 8f) * fade, 0xFFFFFF));
+            }
+            if (open > 0.9f) drawCentered(g, font, amountText, cx, cy, scale, argb(fade, rb ? 0xFFFFFF : lerpRgb(main, 0x000000, 0.35f)), rb, t, true);
+        }
+        float pop = t < 1.0f ? easeOutElastic(clamp((t - 0.3f) / 0.7f)) : 1f;
+        drawCentered(g, font, tier.title, cx, cy - bh / 2 - 16 * S, fit(2.6f * S * pop, font, tier.title, sw),
+                argb(fade, rb ? 0xFFFFFF : lerpRgb(main, 0xFFFFFF, 0.3f)), rb, t, true);
+        drawCentered(g, font, "von " + b.d.player(), cx, cy + bh / 2 + 18 * S, 2f * S * Math.min(1, pop), argb(fade, 0xFFFFFF), false, t, true);
+    }
+
+    // =====================================================================================
+    // GEWITTER: Wolken, Regen, Blitze schlagen in den Betrag ein
+    // =====================================================================================
+
+    private void addBolt(Big b, float time, float tx, float ty, boolean mainBolt) {
+        int n = mainBolt ? 12 : 6;
+        Crack c = new Crack();
+        c.appear = time;
+        c.xs = new float[n];
+        c.ys = new float[n];
+        float sx = mainBolt ? tx + (random.nextFloat() - 0.5f) * 0.3f : tx;
+        float sy = mainBolt ? -0.02f : ty - 0.05f - random.nextFloat() * 0.25f;
+        float ex = mainBolt ? tx : tx + (random.nextFloat() - 0.5f) * 0.25f;
+        float ey = mainBolt ? ty : sy + 0.12f + random.nextFloat() * 0.15f;
+        for (int i = 0; i < n; i++) {
+            float u = i / (float) (n - 1);
+            c.xs[i] = sx + (ex - sx) * u + (i == 0 || i == n - 1 ? 0 : (random.nextFloat() - 0.5f) * 0.05f);
+            c.ys[i] = sy + (ey - sy) * u;
+        }
+        b.cracks.add(c);
+    }
+
+    private void renderThunder(GuiGraphics g, Font font, long now) {
+        Big b = currentBig;
+        DonoConfig cfg = DonoAlertClient.config;
+        DonoConfig.TierSettings tier = b.d.tier();
+        boolean rb = tier.isRainbow();
+        float S = cfg.animationScale;
+        int sw = g.guiWidth(), sh = g.guiHeight();
+        float t = (now - b.start) / 1000f, total = b.duration / 1000f;
+        float fade = fade(t, total);
+        float cx = sw / 2f, cy = sh * 0.44f;
+        int main = tier.color(t) & 0xFFFFFF;
+
+        // Helligkeit durch Blitze
+        float flash = 0;
+        for (Crack c : b.cracks) {
+            float lt = t - c.appear;
+            if (lt >= 0 && lt < 0.15f) flash = Math.max(flash, 1 - lt / 0.15f);
+        }
+
+        g.fill(0, 0, sw, sh, argb(clamp(t / 0.4f) * 0.75f * fade, 0x050814));
+        if (cfg.screenFlash && flash > 0) g.fill(0, 0, sw, sh, argb(flash * 0.45f, 0xDDE8FF));
+
+        // Regen
+        for (Rain r : b.rain) {
+            float y = ((t * r.speed * 4 + r.phase) % (sh + 20)) - 10;
+            float x = r.x0 * sw - y * 0.15f;
+            g.fill((int) x, (int) y, (int) x + 1, (int) y + 7, argb(0.35f * fade, 0xA8C8FF));
+        }
+
+        // Wolken oben
+        for (int i = 0; i < 16; i++) {
+            float x = ((i * 0.11f + t * 0.012f) % 1.2f - 0.1f) * sw;
+            float y = 4 + (i % 3) * 7;
+            int w = (int) ((30 + (i * 17 % 25)) * S), h = (int) ((10 + (i * 7 % 6)) * S);
+            int col = lerpRgb(0x1C2030, 0x8A95B8, flash);
+            g.fill((int) x - w / 2, (int) y, (int) x + w / 2, (int) y + h, argb(0.92f * fade, col));
+            g.fill((int) x - w / 3, (int) y - h / 2, (int) x + w / 3, (int) y + h / 2, argb(0.92f * fade, col));
+        }
+
+        // Blitze
+        for (Crack c : b.cracks) {
+            float lt = t - c.appear;
+            if (lt < 0 || lt > 0.4f) continue;
+            float a = (lt < 0.06f ? 1f : (((int) (lt * 40)) % 2 == 0 ? 0.9f : 0.35f)) * (1 - lt / 0.4f) * fade;
+            for (int i = 0; i < c.xs.length - 1; i++) {
+                float x1 = c.xs[i] * sw, y1 = c.ys[i] * sh, x2 = c.xs[i + 1] * sw, y2 = c.ys[i + 1] * sh;
+                line(g, x1, y1, x2, y2, 7 * S, argb(a * 0.3f, 0x7FD4FF));
+                line(g, x1, y1, x2, y2, 2.2f * S, argb(a, 0xFFFFFF));
+            }
+        }
+
+        drawParticles(g, font, b, t, sw, sh, fade);
+
+        if (t < b.hit) return;
+        float e = t - b.hit;
+        for (float st : new float[]{0f, 0.15f}) {
+            float le = e - st;
+            if (le > 0 && le < 1f) ring(g, cx, cy, le * 420 * S, 3 * S, argb((1 - le) * fade, 0x9FE6FF));
+        }
+        float pop = e < 0.5f ? easeOutElastic(clamp(e / 0.5f)) : 1f;
+        float zap = ((int) (t * 15)) % 7 == 0 ? 2.5f : 0.8f;
+        String amountText = "+" + DonationParser.format(b.d.amount() * easeOutCubic(clamp(e / 1.5f)), cfg);
+        float scale = fit(5.4f * S * pop, font, amountText, sw);
+        int col = ((int) (t * 12)) % 5 == 0 ? 0xFFFFFF : main;
+        drawCentered(g, font, amountText, cx + jitter(zap), cy + jitter(zap), scale, argb(fade, col), rb, t, true);
+        // Funken an den Raendern des Textes
+        float halfW = font.width(amountText) * scale / 2f, halfH = 5 * scale;
+        for (int i = 0; i < 7; i++) {
+            float sx = cx + (random.nextFloat() * 2 - 1) * halfW;
+            float sy = cy + (random.nextBoolean() ? -halfH : halfH) + jitter(3);
+            line(g, sx, sy, sx + jitter(8 * S), sy + jitter(8 * S), 1, argb(0.9f * fade, random.nextBoolean() ? 0xFFFFFF : 0x7FD4FF));
+        }
+        int tc = ((int) (t * 8)) % 2 == 0 ? 0xFFFFFF : lerpRgb(main, 0xFFFFFF, 0.3f);
+        drawCentered(g, font, tier.title, cx + jitter(zap * 0.5f), cy - 46 * S, fit(2.6f * S * pop, font, tier.title, sw), argb(fade, tc), false, t, true);
+        drawCentered(g, font, "von " + b.d.player(), cx, cy + 5 * scale + 16 * S, 2f * S * Math.min(1, pop), argb(fade, 0xFFFFFF), false, t, true);
+    }
+
+    // =====================================================================================
+    // INFERNO: Flammenwand, Glut, Hitzeflimmern
+    // =====================================================================================
+
+    private void renderInferno(GuiGraphics g, Font font, long now) {
+        Big b = currentBig;
+        DonoConfig cfg = DonoAlertClient.config;
+        DonoConfig.TierSettings tier = b.d.tier();
+        boolean rb = tier.isRainbow();
+        float S = cfg.animationScale;
+        int sw = g.guiWidth(), sh = g.guiHeight();
+        float t = (now - b.start) / 1000f, total = b.duration / 1000f;
+        float fade = fade(t, total);
+        float cx = sw / 2f, cy = sh * 0.36f;
+        int main = tier.color(t) & 0xFFFFFF;
+
+        float rise = (float) Math.sqrt(clamp(t / 0.8f));
+        float fireH = sh * 0.6f * rise * (0.92f + 0.08f * (float) Math.sin(t * 3));
+        g.fill(0, 0, sw, sh, argb(clamp(t / 0.5f) * 0.55f * fade, 0x1A0300));
+        g.fillGradient(0, (int) (sh - fireH * 1.2f), sw, sh, argb(0, 0xFF4000), argb(0.65f * fade, 0xFF4000));
+        if (cfg.screenFlash && t > b.hit && t < b.hit + 0.4f) g.fill(0, 0, sw, sh, argb((1 - (t - b.hit) / 0.4f) * 0.6f, 0xFFA040));
+
+        // Flammen
+        for (Star s : b.stars) {
+            float u = (t * s.speed + s.twinkle) % 1f;
+            float y = sh + 8 - u * fireH * s.angle;
+            float x = s.r0 * sw + (float) Math.sin(u * 5 + s.twinkle + t * 2) * 12 * u;
+            float size = ((1 - u) * 9 + 2) * S;
+            int col = u < 0.25f ? lerpRgb(0xFFF6B0, 0xFFC21A, u / 0.25f)
+                    : u < 0.55f ? lerpRgb(0xFFC21A, 0xFF6A00, (u - 0.25f) / 0.3f)
+                    : lerpRgb(0xFF6A00, 0x8A0A00, (u - 0.55f) / 0.45f);
+            float a = (float) Math.pow(1 - u, 0.7) * fade;
+            g.fill((int) (x - size / 2), (int) (y - size / 2), (int) (x + size / 2), (int) (y + size / 2), argb(a, col));
+        }
+        // Glut, die nach oben fliegt
+        int idx = 0;
+        for (Star s : b.stars) {
+            if (idx++ % 3 != 0) continue;
+            float u = (t * s.speed * 0.8f + s.twinkle * 1.3f) % 1f;
+            float y = sh - u * sh;
+            float x = s.r0 * sw + (float) Math.sin(t * 3 + s.twinkle * 4) * 20;
+            g.fill((int) x, (int) y, (int) x + 2, (int) y + 2, argb((1 - u) * fade * rise, 0xFFD060));
+        }
+
+        drawParticles(g, font, b, t, sw, sh, fade);
+
+        if (t < b.hit) return;
+        float e = t - b.hit;
+        float pop = e < 0.6f ? easeOutElastic(clamp(e / 0.6f)) : 1f;
+        String title = tier.title;
+        drawChars(g, font, title, cx, cy - 46 * S, fit(2.8f * S * pop, font, title, sw), new CharStyle() {
+            public int color(int i) {
+                float f = 0.5f + 0.5f * (float) Math.sin(t * 7 + i * 0.9f);
+                int c = rb ? hsv((t * 0.8f + i * 0.07f) % 1f, 0.75f, 1f) & 0xFFFFFF : lerpRgb(0xFFE040, 0xFF3000, f);
+                return argb(fade, c);
+            }
+            public float dy(int i) { return (float) Math.sin(t * 9 + i * 0.8f) * 2.5f; }
+        }, true);
+        String amountText = "+" + DonationParser.format(b.d.amount() * easeOutCubic(clamp(e / 1.6f)), cfg);
+        float scale = fit(5.4f * S * pop * (1 + 0.04f * (float) Math.sin(t * 10)), font, amountText, sw);
+        drawChars(g, font, amountText, cx + jitter(0.8f), cy, scale, new CharStyle() {
+            public int color(int i) {
+                if (rb) return argb(fade, hsv((t * 0.8f + i * 0.07f) % 1f, 0.75f, 1f) & 0xFFFFFF);
+                float f = 0.5f + 0.5f * (float) Math.sin(t * 6 - i * 0.6f);
+                return argb(fade, lerpRgb(lerpRgb(main, 0xFFFFFF, 0.25f), 0xFFE070, f));
+            }
+            public float dy(int i) { return (float) Math.sin(t * 7 + i * 0.6f) * 2f; }
+        }, true);
+        drawCentered(g, font, "von " + b.d.player(), cx, cy + 5 * scale + 16 * S, 2f * S * Math.min(1, pop), argb(fade, 0xFFFFFF), false, t, true);
+    }
+
+    // =====================================================================================
+    // SCHOKO-EXPLOSION: Schoko-Tropfen und SchokoBube huepft ins Bild
+    // =====================================================================================
+
+    private void renderSchoko(GuiGraphics g, Font font, long now) {
+        Big b = currentBig;
+        DonoConfig cfg = DonoAlertClient.config;
+        DonoConfig.TierSettings tier = b.d.tier();
+        boolean rb = tier.isRainbow();
+        float S = cfg.animationScale;
+        int sw = g.guiWidth(), sh = g.guiHeight();
+        float t = (now - b.start) / 1000f, total = b.duration / 1000f;
+        float fade = fade(t, total);
+        float cx = sw / 2f, cy = sh * 0.3f;
+        int main = tier.color(t) & 0xFFFFFF;
+
+        g.fill(0, 0, sw, sh, argb(clamp(t / 0.4f) * 0.4f * fade, 0x2A1608));
+        drawRain(g, font, b, t, sw, sh, fade * clamp((t - 1.2f) / 0.6f));
+
+        // Schoko-Tropfen vom oberen Rand
+        int layer = (int) (10 * S);
+        for (Star s : b.stars) {
+            float lt = t - s.twinkle;
+            if (lt <= 0) continue;
+            float maxLen = sh * (0.12f + 0.4f * s.speed);
+            float len = Math.min(maxLen, lt * s.speed * sh * 0.35f) + layer;
+            float w = s.angle * S;
+            float x = s.r0 * sw;
+            g.fill((int) (x - w / 2), 0, (int) (x + w / 2), (int) len, argb(fade, 0x4A260E));
+            g.fill((int) (x - w / 4), 0, (int) (x - w / 4) + 1, (int) len - 2, argb(fade * 0.6f, 0x8A5530));
+            g.fill((int) (x - w / 2 - 1), (int) (len - w / 2), (int) (x + w / 2 + 1), (int) (len + w / 2), argb(fade, 0x4A260E));
+            g.fill((int) (x - w / 4), (int) (len - w / 4), (int) (x - w / 4) + 2, (int) (len - w / 4) + 2, argb(fade * 0.5f, 0xB07A50));
+        }
+        g.fill(0, 0, sw, layer, argb(fade, 0x4A260E));
+        g.fill(0, layer - 2, sw, layer - 1, argb(fade * 0.7f, 0x8A5530));
+
+        // SchokoBube
+        float size = Math.min(120 * S, sh * 0.42f);
+        float appear = easeOutBack(clamp((t - 0.3f) / 0.7f));
+        float bob = (float) Math.sin(t * 4) * 3;
+        float squash = t > b.hit && t < b.hit + 0.6f ? (float) Math.sin((t - b.hit) * 18) * 0.12f * (1 - (t - b.hit) / 0.6f) : 0;
+        float my = sh + size * 0.1f - size * 0.95f * appear + bob;
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(cx, my + size / 2);
+        pose.rotate((float) Math.sin(t * 2.5f) * 0.06f);
+        pose.scale(size / 128f * (1 + squash), size / 128f * (1 - squash));
+        g.blit(RenderPipelines.GUI_TEXTURED, MASCOT, -64, -64, 0f, 0f, 128, 128, 128, 128);
+        // Sonnenbrillen-Glanz
+        float gl = ((t - 1.4f) % 3f) / 0.35f;
+        if (t > 1.4f && gl < 1) {
+            float gx = -30 + gl * 70;
+            pose.pushMatrix();
+            pose.translate(gx, -22);
+            pose.rotate(0.6f);
+            g.fill(-2, -12, 2, 12, argb(0.85f * fade, 0xFFFFFF));
+            pose.popMatrix();
+        }
+        pose.popMatrix();
+
+        drawParticles(g, font, b, t, sw, sh, fade);
+
+        if (t < b.hit) return;
+        float e = t - b.hit;
+        float pop = e < 0.7f ? easeOutElastic(clamp(e / 0.7f)) : 1f;
+        float jx = 1 + 0.07f * (float) Math.sin(t * 7), jy = 1 - 0.07f * (float) Math.sin(t * 7);
+
+        drawCentered(g, font, tier.title, cx, cy - 40 * S, fit(2.6f * S * pop, font, tier.title, sw),
+                argb(fade, rb ? 0xFFFFFF : lerpRgb(main, 0xFFFFFF, 0.45f)), rb, t, true);
+        String amountText = "+" + DonationParser.format(b.d.amount() * easeOutCubic(clamp(e / 1.6f)), cfg);
+        float scale = fit(5f * S * pop, font, amountText, sw);
+        pose.pushMatrix();
+        pose.translate(cx, cy);
+        pose.scale(jx, jy);
+        drawCentered(g, font, amountText, 0, 0, scale, argb(fade, main), rb, t, true);
+        pose.popMatrix();
+        drawCentered(g, font, "von " + b.d.player(), cx, cy + 5 * scale + 14 * S, 2f * S * Math.min(1, pop), argb(fade, 0xFFFFFF), false, t, true);
+    }
+
+    private void line(GuiGraphics g, float x1, float y1, float x2, float y2, float w, int color) {
+        if (((color >>> 24) & 0xFF) < 4) return;
+        float len = (float) Math.hypot(x2 - x1, y2 - y1);
+        if (len < 0.5f) return;
+        int iw = Math.max(1, Math.round(w));
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x1, y1);
+        pose.rotate((float) Math.atan2(y2 - y1, x2 - x1));
+        g.fill(0, -iw / 2, (int) Math.ceil(len), -iw / 2 + iw, color);
+        pose.popMatrix();
+    }
+
     // =====================================================================================
     // Zeichen-Helfer
     // =====================================================================================
@@ -927,7 +1496,7 @@ public final class AlertRenderer {
             float ts = el / 1000f;
             int color = d.tier().color(ts);
             boolean rainbow = d.tier().isRainbow();
-            int level = d.style().ordinal();
+            int level = d.style().glowLevel();
 
             String amountStr = "+" + DonationParser.format(d.amount() * easeOutCubic(clamp(el / 900f)), cfg);
             String fullAmount = "+" + DonationParser.format(d.amount(), cfg);

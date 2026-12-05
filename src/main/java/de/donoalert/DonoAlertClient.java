@@ -119,6 +119,18 @@ public class DonoAlertClient implements ClientModInitializer {
         LOG.info("[DonoAlert] SchokoBube's Payment Mod geladen - {} Stufen", config.tiers.size());
     }
 
+    /** Name der Taste, mit der das Menue aufgeht (so wie in den Steuerungs-Einstellungen). */
+    public static String menuKeyName() {
+        if (menuKey == null || menuKey.isUnbound()) return "keine";
+        return menuKey.getTranslatedKeyMessage().getString();
+    }
+
+    /** Zeigt eine Animation als Vorschau (z.B. im Template-Tab), unabhaengig von den Stufen. */
+    public static void preview(AnimStyle style) {
+        DonoConfig.TierSettings t = new DonoConfig.TierSettings(style.exampleAmount, style.defaultColor, style.defaultTitle, style);
+        showDonation(new Donation("SchokoBube", style.exampleAmount, t));
+    }
+
     public static void reloadConfig() {
         config = DonoConfig.load();
         PARSER.load(config);
@@ -146,6 +158,13 @@ public class DonoAlertClient implements ClientModInitializer {
             ctx.getSource().sendError(Component.literal("Ungueltiger Betrag, z.B. 5000, 100k, 1.5m"));
         }
         return 1;
+    }
+
+    /** Stoppt alle laufenden Animationen und Sounds. */
+    public static void stopAll() {
+        RENDERER.clear();
+        CustomSounds.stopAll();
+        SCHEDULED.clear();
     }
 
     /** Schaltet die ganze Mod an oder aus. */
@@ -194,7 +213,11 @@ public class DonoAlertClient implements ClientModInitializer {
     public static void trigger(String player, double amount) {
         DonoConfig.TierSettings tier = config.tierFor(amount);
         if (tier == null) return;
-        Donation d = new Donation(player, amount, tier);
+        showDonation(new Donation(player, amount, tier));
+    }
+
+    private static void showDonation(Donation d) {
+        DonoConfig.TierSettings tier = d.tier();
         RENDERER.add(d);
         if (d.style().isBig()) return; // Sound kommt, wenn die grosse Animation startet
         playCustom(tier);
@@ -238,6 +261,83 @@ public class DonoAlertClient implements ClientModInitializer {
             case GALAXY -> galaxySounds(mc);
             case LEGEND -> legendSounds(mc);
             case JACKPOT -> jackpotSounds(mc, amountText);
+            case ROCKET -> {
+                for (int i = 0; i < 3; i++) {
+                    float p = 1.0f + i * 0.25f;
+                    schedule(i * 400L, () -> sound(SoundEvents.NOTE_BLOCK_PLING.value(), p, 1f));
+                }
+                schedule(1150, () -> { sound(SoundEvents.FIREWORK_ROCKET_LAUNCH, 0.6f, 1f); sound(SoundEvents.FIRECHARGE_USE, 0.7f, 0.7f); });
+                schedule(1400, () -> sound(SoundEvents.FIREWORK_ROCKET_LAUNCH, 0.8f, 0.8f));
+                schedule(2600, () -> {
+                    sound(SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 0.7f, 1f);
+                    sound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.6f);
+                    sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+                    totem(mc, 30);
+                });
+                schedule(2900, () -> sound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 1f));
+                fireworks(3100, 7, 450);
+                arpeggio(2700, 8, 90, 1f, 0.12f);
+            }
+            case MONEY_RAIN -> {
+                sound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.8f, 1f);
+                schedule(120, () -> sound(SoundEvents.NOTE_BLOCK_BELL.value(), 2.0f, 1f));
+                schedule(150, () -> sound(SoundEvents.CHAIN_PLACE, 1.4f, 0.8f));
+                schedule(600, () -> { sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.1f, 1f); sound(SoundEvents.BUNDLE_DROP_CONTENTS, 1f, 1f); });
+                for (int i = 0; i < 26; i++) {
+                    float p = 0.8f + RANDOM.nextFloat() * 0.6f;
+                    schedule(300 + i * 160L, () -> sound(SoundEvents.BOOK_PAGE_TURN, p, 0.6f));
+                }
+                for (int i = 0; i < 30; i++) {
+                    float p = 1f + RANDOM.nextFloat() * 0.8f;
+                    schedule(650 + i * 90L, () -> sound(SoundEvents.EXPERIENCE_ORB_PICKUP, p, 0.6f));
+                }
+                schedule(1200, () -> sound(SoundEvents.PLAYER_LEVELUP, 1.2f, 1f));
+            }
+            case THUNDER -> {
+                sound(SoundEvents.WEATHER_RAIN, 0.8f, 0.6f);
+                schedule(2500, () -> sound(SoundEvents.WEATHER_RAIN, 0.8f, 0.5f));
+                schedule(5000, () -> sound(SoundEvents.WEATHER_RAIN, 0.8f, 0.4f));
+                long[] strikes = {450, 950, 1500, 2700, 3800, 5000, 6200, 7300};
+                for (long ms : strikes) {
+                    boolean main = ms == 1500;
+                    schedule(ms, () -> {
+                        sound(SoundEvents.LIGHTNING_BOLT_IMPACT, main ? 0.8f : 1.1f, main ? 1f : 0.6f);
+                        sound(SoundEvents.LIGHTNING_BOLT_THUNDER, main ? 0.9f : 1.2f, main ? 0.9f : 0.4f);
+                    });
+                }
+                schedule(1500, () -> { sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1f); totem(mc, 30); });
+                arpeggio(1600, 8, 90, 1.1f, 0.12f);
+            }
+            case INFERNO -> {
+                sound(SoundEvents.FIRECHARGE_USE, 0.6f, 1f);
+                sound(SoundEvents.FIRE_AMBIENT, 1f, 1f);
+                schedule(300, () -> sound(SoundEvents.BLAZE_SHOOT, 0.7f, 0.8f));
+                schedule(800, () -> {
+                    sound(SoundEvents.GENERIC_EXPLODE.value(), 0.9f, 0.6f);
+                    sound(SoundEvents.BLAZE_SHOOT, 0.5f, 1f);
+                    sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1f);
+                    totem(mc, 30);
+                });
+                for (int i = 0; i < 18; i++) {
+                    float p = 0.6f + RANDOM.nextFloat() * 0.8f;
+                    schedule(900 + i * 330L, () -> sound(RANDOM.nextBoolean() ? SoundEvents.LAVA_POP : SoundEvents.FIRE_AMBIENT, p, 0.7f));
+                }
+                arpeggio(900, 8, 100, 0.8f, 0.1f);
+            }
+            case SCHOKO -> {
+                sound(SoundEvents.HONEY_BLOCK_SLIDE, 0.6f, 1f);
+                schedule(500, () -> sound(SoundEvents.SLIME_JUMP, 0.8f, 1f));
+                schedule(1000, () -> {
+                    sound(SoundEvents.SLIME_SQUISH, 0.7f, 1f);
+                    sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.1f, 1f);
+                    totem(mc, 30);
+                });
+                schedule(1200, () -> { sound(SoundEvents.GENERIC_EAT.value(), 1f, 1f); sound(SoundEvents.PLAYER_LEVELUP, 1.2f, 1f); });
+                schedule(1450, () -> sound(SoundEvents.GENERIC_EAT.value(), 1.1f, 1f));
+                schedule(1700, () -> sound(SoundEvents.GENERIC_EAT.value(), 0.9f, 1f));
+                schedule(2600, () -> sound(SoundEvents.PLAYER_BURP, 1f, 1f));
+                arpeggio(1100, 8, 90, 1.0f, 0.12f);
+            }
             case PARTY -> {
                 sound(SoundEvents.TOTEM_USE, 1f, 1f);
                 sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
