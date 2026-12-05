@@ -8,13 +8,13 @@ Minecraft-Mod für **1.21.11 (Fabric)**. Zeigt eingehende Zahlungen (`/pay`) obe
 
 ## Download
 
-**[DonoAlert-1.7.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.7.0.jar)**
+**[DonoAlert-1.7.1.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.7.1.jar)**
 
 ## Installation
 
 1. Fabric Loader für 1.21.11 installieren: https://fabricmc.net/use
 2. [Fabric API](https://modrinth.com/mod/fabric-api) für 1.21.11 in den `mods`-Ordner legen.
-3. `DonoAlert-1.7.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
+3. `DonoAlert-1.7.1.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
 
 ## Einstellungs-Menü
 

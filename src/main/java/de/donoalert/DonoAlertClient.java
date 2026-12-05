@@ -55,7 +55,9 @@ public class DonoAlertClient implements ClientModInitializer {
         TOP = Leaderboard.load();
         PARSER.load(config);
 
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> onServerMessage(message.getString(), overlay));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> safeOnMessage(message.getString(), overlay));
+        // Manche Server schicken Zahlungen als Chat-Nachricht
+        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, time) -> safeOnMessage(message.getString(), false));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("donoalert", "alerts"), RENDERER::render);
 
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("donoalert", "main"));
@@ -213,9 +215,23 @@ public class DonoAlertClient implements ClientModInitializer {
         }
     }
 
+    private static boolean isOnlinePlayer(String name) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.getConnection() != null && mc.getConnection().getPlayerInfo(name) != null;
+    }
+
+    /** Fehler duerfen das Erkennen weiterer Zahlungen nie stoppen. */
+    private static void safeOnMessage(String raw, boolean overlay) {
+        try {
+            onServerMessage(raw, overlay);
+        } catch (Throwable t) {
+            LOG.error("[DonoAlert] Fehler beim Verarbeiten von: {}", raw, t);
+        }
+    }
+
     private static void onServerMessage(String raw, boolean overlay) {
         if (!config.enabled) return;
-        Object[] res = PARSER.parse(raw);
+        Object[] res = PARSER.parse(raw, DonoAlertClient::isOnlinePlayer);
         if (config.debug) {
             String clean = DonationParser.clean(raw);
             LOG.info("[DonoAlert DEBUG] {}{}", overlay ? "(Actionbar) " : "", clean);
@@ -233,7 +249,11 @@ public class DonoAlertClient implements ClientModInitializer {
         lastTime = now;
         DonoConfig.TierSettings tier = config.tierFor(amount);
         trigger(player, amount);
-        recordTop(player, amount, tier != null && tier.style.isBig());
+        try {
+            recordTop(player, amount, tier != null && tier.style.isBig());
+        } catch (Throwable t) {
+            LOG.error("[DonoAlert] Top-Liste konnte nicht aktualisiert werden", t);
+        }
     }
 
     /** Wenn true, werden die eingebauten Sounds stumm geschaltet (eigener Sound laeuft). */

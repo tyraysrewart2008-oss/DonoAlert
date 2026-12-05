@@ -66,7 +66,34 @@ public class DonoConfig {
             "You received {amount} from {player}",
             "{player} paid you {amount}",
             "{player} has paid you {amount}",
-            "{player} sent you {amount}"
+            "{player} sent you {amount}",
+            "{player} hat dir erfolgreich {amount} gezahlt",
+            "{player} hat dir erfolgreich {amount} überwiesen",
+            "{player} hat dir erfolgreich {amount} gesendet",
+            "{player} hat {amount} an dich gezahlt",
+            "{player} hat {amount} an dich überwiesen",
+            "{player} hat {amount} an dich gesendet",
+            "{player} hat {amount} an dich bezahlt",
+            "{player} zahlt dir {amount}",
+            "{player} überweist dir {amount}",
+            "{player} gab dir {amount}",
+            "Du hast {amount} von {player} empfangen",
+            "Du hast von {player} {amount} empfangen",
+            "Du hast {amount} erhalten von {player}",
+            "Du hast eine Zahlung von {amount} von {player} erhalten",
+            "Du hast eine Zahlung von {player} über {amount} erhalten",
+            "Du hast eine Zahlung über {amount} von {player} erhalten",
+            "Zahlung von {player} erhalten: {amount}",
+            "Zahlung erhalten von {player}: {amount}",
+            "{amount} wurden dir von {player} überwiesen",
+            "{amount} wurden dir von {player} gezahlt",
+            "{amount} wurde dir von {player} überwiesen",
+            "{amount} wurde dir von {player} gezahlt",
+            "Erhalten: {amount} von {player}",
+            "+{amount} von {player}",
+            "{player} gave you {amount}",
+            "You have received {amount} from {player}",
+            "Received {amount} from {player}"
     ));
 
     /** Erlaubter Text VOR der Nachricht (z.B. "[Money] " oder "» "). Schuetzt vor Fake-Nachrichten im Chat. */
@@ -134,6 +161,8 @@ public class DonoConfig {
         }
         tiers.sort(java.util.Comparator.comparingDouble(t -> t.threshold));
         if (patterns == null) patterns = new ArrayList<>();
+        // Neue Standard-Muster aus Updates ergaenzen (eigene Muster bleiben erhalten)
+        for (String p : new DonoConfig().patterns) if (!patterns.contains(p)) patterns.add(p);
         if (currency == null) currency = "$";
         animationScale = Mth.clamp(animationScale, 0.5f, 1.5f);
         volume = Mth.clamp(volume, 0f, 1f);

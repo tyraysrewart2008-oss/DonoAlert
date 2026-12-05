@@ -5,25 +5,40 @@ import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class DonationParser {
-    private static final String PLAYER = "(?<player>[A-Za-z0-9_.]{2,17})";
+    /** Optionaler Rang vor dem Namen, z.B. "[VIP] " (gehoert nicht zum Namen). */
+    private static final String PLAYER = "(?:\\[[^\\]]{1,16}\\]\\s*)?(?<player>[A-Za-z0-9_.]{2,17})";
+    /** Betrag, davor/danach eine beliebige Waehrung (Zeichen wie $ € ⛃ oder ein Wort wie Coins). */
     private static final String AMOUNT =
-            "[$€]?\\s*(?<amount>\\d[\\d.,']*(?:\\s*(?:mrd|mio|tsd|k|m|b)\\b)?)\\s*(?:[$€]|coins?|dollar|euro|geld)?";
+            "(?:[^\\sA-Za-z0-9]{1,2}\\s*)?(?<amount>\\d[\\d.,']*(?:\\s*(?:mrd|mio|tsd|k|m|b)\\b)?)"
+            + "(?:\\s*[^\\sA-Za-z0-9]{1,2}|\\s*[A-Za-zÄÖÜäöüß]{1,12}(?=[\\s.!,]|$))?";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(player|amount)}");
     private static final Pattern FORMATTING = Pattern.compile("§.");
+    /** Zeichen, mit denen Server ihr Praefix abschliessen, z.B. "HugoSMP » " */
+    private static final String SEPARATORS = "»|┃│:>›➜➤►▶➠⇨→✦⋙•●-~]";
 
     private final List<Pattern> patterns = new ArrayList<>();
+    private Pattern strictPrefix = Pattern.compile("");
 
     public void load(DonoConfig cfg) {
+        load(cfg.patterns, cfg.allowedPrefixRegex);
+    }
+
+    public void load(List<String> templates, String prefixRegex) {
         patterns.clear();
-        String prefix = cfg.allowedPrefixRegex == null ? "" : cfg.allowedPrefixRegex;
-        for (String t : cfg.patterns) {
+        try {
+            strictPrefix = Pattern.compile(prefixRegex == null ? "" : prefixRegex);
+        } catch (Exception e) {
+            strictPrefix = Pattern.compile("[^A-Za-z0-9]{0,8}");
+        }
+        for (String t : templates) {
             try {
                 String body = t.startsWith("regex:") ? t.substring(6) : template(t);
-                patterns.add(Pattern.compile("^\\s*(?:" + prefix + ")\\s*" + body,
+                patterns.add(Pattern.compile("^(?<pre>.{0,48}?)" + body,
                         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE));
             } catch (Exception e) {
                 DonoAlertClient.LOG.error("[DonoAlert] Ungueltiges Pattern: {}", t, e);
@@ -58,16 +73,38 @@ public final class DonationParser {
         return FORMATTING.matcher(raw).replaceAll("").replace(' ', ' ').trim();
     }
 
+    /**
+     * Darf dieser Text vor der eigentlichen Nachricht stehen?
+     * Erlaubt: nur Symbole, ein [Tag], oder ein Server-Praefix wie "HugoSMP » ".
+     * Nicht erlaubt: etwas, das nach Spieler-Chat aussieht ("<Steve> ...", "Steve: ...").
+     */
+    private boolean prefixAllowed(String pre, Predicate<String> isOnlinePlayer) {
+        String p = pre.trim();
+        if (p.isEmpty() || strictPrefix.matcher(pre).matches()) return true;
+        if (p.contains("<")) return false;                       // Vanilla-Chat "<Name> ..."
+        if (SEPARATORS.indexOf(p.charAt(p.length() - 1)) < 0) return false;
+        if (isOnlinePlayer == null) return false;
+        // Steht ein Spielername im Praefix, ist es Chat von diesem Spieler
+        for (String word : p.split("[^A-Za-z0-9_]+")) {
+            if (word.length() >= 3 && isOnlinePlayer.test(word)) return false;
+        }
+        return true;
+    }
+
     /** @return {name, amount} oder null */
-    public Object[] parse(String raw) {
+    public Object[] parse(String raw) { return parse(raw, null); }
+
+    /** @return {name, amount} oder null */
+    public Object[] parse(String raw, Predicate<String> isOnlinePlayer) {
         String text = clean(raw);
         for (Pattern p : patterns) {
             Matcher m = p.matcher(text);
             if (m.find()) {
                 try {
+                    if (!prefixAllowed(m.group("pre"), isOnlinePlayer)) continue;
                     String player = m.group("player").replaceAll("\\.+$", "");
                     double amount = parseAmount(m.group("amount"));
-                    if (player != null && amount > 0) return new Object[]{player, amount};
+                    if (player.length() >= 2 && amount > 0) return new Object[]{player, amount};
                 } catch (Exception ignored) {
                 }
             }
