@@ -1,5 +1,6 @@
 package de.donoalert;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.api.ClientModInitializer;
@@ -10,7 +11,6 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.ChatFormatting;
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Random;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
@@ -37,6 +38,7 @@ public class DonoAlertClient implements ClientModInitializer {
     public static DonoConfig config;
     public static final DonationParser PARSER = new DonationParser();
     public static final AlertRenderer RENDERER = new AlertRenderer();
+    private static final Random RANDOM = new Random();
 
     private record Scheduled(long at, Runnable action) {}
     private static final List<Scheduled> SCHEDULED = new ArrayList<>();
@@ -52,7 +54,6 @@ public class DonoAlertClient implements ClientModInitializer {
         PARSER.load(config);
 
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> onServerMessage(message.getString(), overlay));
-
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("donoalert", "alerts"), RENDERER::render);
 
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("donoalert", "main"));
@@ -93,7 +94,7 @@ public class DonoAlertClient implements ClientModInitializer {
                         }))
                         .then(literal("reload").executes(ctx -> {
                             reloadConfig();
-                            ctx.getSource().sendFeedback(Component.literal("[DonoAlert] Config neu geladen (" + config.patterns.size() + " Patterns)").withStyle(ChatFormatting.GREEN));
+                            ctx.getSource().sendFeedback(Component.literal("[DonoAlert] Config neu geladen (" + config.tiers.size() + " Stufen, " + config.patterns.size() + " Patterns)").withStyle(ChatFormatting.GREEN));
                             return 1;
                         }))
                         .then(literal("reset").executes(ctx -> {
@@ -104,7 +105,7 @@ public class DonoAlertClient implements ClientModInitializer {
                         }))
         ));
 
-        LOG.info("[DonoAlert] geladen - {} Patterns", config.patterns.size());
+        LOG.info("[DonoAlert] SchokoBube's Payment Mod geladen - {} Stufen", config.tiers.size());
     }
 
     public static void reloadConfig() {
@@ -114,13 +115,15 @@ public class DonoAlertClient implements ClientModInitializer {
 
     /** Spielt jede Stufe einmal ab (grosse Animationen laufen nacheinander). */
     public static void playDemo() {
-        String[] names = {"Kleiner_Fan", "Unterstuetzer", "Grosszuegig", "Millionaer", "Ultra_Boss", "LEGENDE"};
+        String[] names = {"Kleiner_Fan", "Unterstuetzer", "Grosszuegig", "Millionaer", "Gluecksritter", "LEGENDE", "Weltraum_Gott"};
         long delay = 0;
-        for (Donation.Tier t : Donation.Tier.values()) {
-            double amount = Math.max(1, config.tier(t).threshold) * 1.5;
-            String name = names[t.ordinal()];
+        int i = 0;
+        for (DonoConfig.TierSettings t : new ArrayList<>(config.tiers)) {
+            double amount = Math.max(1, t.threshold);
+            String name = names[Math.min(i, names.length - 1)];
             schedule(delay, () -> trigger(name, amount));
-            delay += t.ordinal() < 2 ? 1500 : 400;
+            delay += t.style.isBig() ? 400 : 1500;
+            i++;
         }
     }
 
@@ -146,7 +149,6 @@ public class DonoAlertClient implements ClientModInitializer {
         if (res == null) return;
         String player = (String) res[0];
         double amount = (double) res[1];
-        // Doppelte Nachricht (Chat + Actionbar) ignorieren
         String key = player.toLowerCase() + "|" + amount;
         long now = System.currentTimeMillis();
         if (key.equals(lastKey) && now - lastTime < (overlay ? 3000 : 400)) return;
@@ -156,16 +158,16 @@ public class DonoAlertClient implements ClientModInitializer {
     }
 
     public static void trigger(String player, double amount) {
-        Donation.Tier tier = config.tierFor(amount);
+        DonoConfig.TierSettings tier = config.tierFor(amount);
         if (tier == null) return;
         Donation d = new Donation(player, amount, tier);
         RENDERER.add(d);
-        switch (d.tier()) {
-            case SMALL -> {
+        switch (d.style()) {
+            case NONE -> {
                 sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.2f, 0.8f);
                 sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.5f, 1f);
             }
-            case MEDIUM -> {
+            case GLOW -> {
                 sound(SoundEvents.PLAYER_LEVELUP, 1.4f, 0.8f);
                 schedule(150, () -> sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.6f, 1f));
                 schedule(300, () -> sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.9f, 1f));
@@ -175,64 +177,17 @@ public class DonoAlertClient implements ClientModInitializer {
     }
 
     /** Wird vom Renderer aufgerufen, wenn eine grosse Animation tatsaechlich startet. */
-    static void onBigStart(Donation d) {
+    static void onBigStart(Donation d, String amountText) {
         Minecraft mc = Minecraft.getInstance();
-        switch (d.tier()) {
-            case LEGENDARY -> {
-                // Herzschlag-Aufbau ...
-                sound(SoundEvents.WARDEN_HEARTBEAT, 0.8f, 1f);
-                schedule(450, () -> sound(SoundEvents.WARDEN_HEARTBEAT, 0.9f, 1f));
-                schedule(850, () -> sound(SoundEvents.WARDEN_HEARTBEAT, 1.0f, 1f));
-                schedule(1000, () -> sound(SoundEvents.BEACON_POWER_SELECT, 0.6f, 1f));
-                // ... dann die Explosion
-                schedule(1200, () -> {
-                    sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 0.8f, 0.8f);
-                    sound(SoundEvents.ENDER_DRAGON_GROWL, 1.0f, 0.6f);
-                    sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
-                    sound(SoundEvents.TOTEM_USE, 1f, 1f);
-                    sound(SoundEvents.GENERIC_EXPLODE.value(), 0.7f, 0.7f);
-                    totem(mc, 60);
-                });
-                schedule(2400, () -> { sound(SoundEvents.TOTEM_USE, 1.2f, 0.8f); totem(mc, 40); });
-                schedule(1600, () -> sound(SoundEvents.RAID_HORN.value(), 1.2f, 0.5f));
-                for (int i = 0; i < 16; i++) {
-                    int idx = i;
-                    schedule(1700 + i * 600L, () -> {
-                        sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 0.85f + (idx % 4) * 0.1f, 0.9f);
-                        schedule(260, () -> sound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 0.7f));
-                    });
-                }
-                arpeggio(1300, 10, 90, 0.9f, 0.12f);
-                schedule(2600, () -> sound(SoundEvents.PLAYER_LEVELUP, 0.8f, 1f));
-                schedule(4000, () -> sound(SoundEvents.PLAYER_LEVELUP, 1.0f, 1f));
-            }
-            case ULTRA -> {
-                sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1.1f, 0.7f);
-                schedule(220, () -> sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 1.3f, 0.5f));
-                schedule(600, () -> {
-                    sound(SoundEvents.BEACON_ACTIVATE, 1.2f, 1f);
-                    sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.1f, 1f);
-                    sound(SoundEvents.TOTEM_USE, 1.1f, 0.9f);
-                    totem(mc, 40);
-                });
-                for (int i = 0; i < 8; i++) {
-                    int idx = i;
-                    schedule(1000 + i * 500L, () -> sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 1f + idx * 0.04f, 0.9f));
-                }
-                arpeggio(700, 8, 100, 1.0f, 0.12f);
-                schedule(1800, () -> sound(SoundEvents.PLAYER_LEVELUP, 1.1f, 1f));
-            }
-            case MEGA -> {
+        switch (d.style()) {
+            case GALAXY -> galaxySounds(mc);
+            case LEGEND -> legendSounds(mc);
+            case JACKPOT -> jackpotSounds(mc, amountText);
+            case PARTY -> {
                 sound(SoundEvents.TOTEM_USE, 1f, 1f);
                 sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
                 totem(mc, 40);
-                for (int i = 0; i < 8; i++) {
-                    int idx = i;
-                    schedule(400 + i * 420L, () -> {
-                        sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 0.9f + idx * 0.05f, 1f);
-                        schedule(250, () -> sound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 0.8f));
-                    });
-                }
+                fireworks(400, 8, 420);
                 arpeggio(200, 6, 120, 1.0f, 0.15f);
                 schedule(1500, () -> sound(SoundEvents.PLAYER_LEVELUP, 1f, 1f));
             }
@@ -242,6 +197,120 @@ public class DonoAlertClient implements ClientModInitializer {
                 if (mc.player != null) mc.particleEngine.createTrackingEmitter(mc.player, ParticleTypes.HAPPY_VILLAGER, 20);
                 arpeggio(150, 5, 110, 1.0f, 0.2f);
             }
+        }
+    }
+
+    private static void jackpotSounds(Minecraft mc, String amountText) {
+        float[] stops = AlertRenderer.jackpotStops(amountText);
+        float hit = AlertRenderer.jackpotHit(amountText);
+        sound(SoundEvents.VAULT_OPEN_SHUTTER, 1f, 1f);
+        schedule(450, () -> sound(SoundEvents.CHAIN_PLACE, 0.8f, 1f));
+        schedule(750, () -> sound(SoundEvents.CHAIN_PLACE, 1.2f, 1f));
+        // Walzen rattern
+        long end = (long) (hit * 1000);
+        for (long ms = 800; ms < end - 200; ms += 75) {
+            float p = 1.4f + RANDOM.nextFloat() * 0.4f;
+            schedule(ms, () -> sound(SoundEvents.UI_BUTTON_CLICK.value(), p, 0.35f));
+        }
+        // Jede Walze stoppt mit einem Ton, immer hoeher
+        for (int i = 0; i < stops.length; i++) {
+            float p = 0.8f + i * (1.2f / Math.max(1, stops.length));
+            schedule((long) (stops[i] * 1000), () -> {
+                sound(SoundEvents.NOTE_BLOCK_PLING.value(), p, 1f);
+                sound(SoundEvents.CHAIN_PLACE, 1.6f, 0.6f);
+            });
+        }
+        // JACKPOT!
+        schedule(end, () -> {
+            sound(SoundEvents.BELL_BLOCK, 1f, 1f);
+            sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+            sound(SoundEvents.PLAYER_LEVELUP, 1.3f, 1f);
+            sound(SoundEvents.VAULT_EJECT_ITEM, 1f, 1f);
+            totem(mc, 40);
+        });
+        schedule(end + 300, () -> sound(SoundEvents.BELL_BLOCK, 1.3f, 0.8f));
+        // Muenz-Kaskade
+        for (int i = 0; i < 45; i++) {
+            float p = 0.9f + RANDOM.nextFloat() * 1.0f;
+            schedule(end + 150 + i * 70L, () -> sound(SoundEvents.EXPERIENCE_ORB_PICKUP, p, 0.7f));
+        }
+        // Fanfare
+        float[] fanfare = {1.0f, 1.26f, 1.5f, 2.0f, 1.5f, 2.0f};
+        for (int i = 0; i < fanfare.length; i++) {
+            float p = fanfare[i];
+            schedule(end + 200 + i * 140L, () -> sound(SoundEvents.NOTE_BLOCK_BELL.value(), p, 0.9f));
+        }
+        fireworks(end + 900, 6, 900);
+    }
+
+    private static void legendSounds(Minecraft mc) {
+        sound(SoundEvents.WARDEN_HEARTBEAT, 0.8f, 1f);
+        schedule(450, () -> { sound(SoundEvents.WARDEN_HEARTBEAT, 0.9f, 1f); sound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.7f, 1f); });
+        schedule(850, () -> { sound(SoundEvents.WARDEN_HEARTBEAT, 1.0f, 1f); sound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.6f, 1f); });
+        schedule(1200, () -> { sound(SoundEvents.WARDEN_HEARTBEAT, 1.1f, 1f); sound(SoundEvents.AMETHYST_CLUSTER_BREAK, 0.5f, 1f); });
+        // Lichtstrahl vom Himmel
+        schedule(1400, () -> {
+            sound(SoundEvents.BEACON_ACTIVATE, 0.8f, 1f);
+            sound(SoundEvents.CONDUIT_ACTIVATE, 1f, 1f);
+        });
+        // Krone schlaegt ein
+        schedule(2300, () -> {
+            sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 0.8f, 0.8f);
+            sound(SoundEvents.ENDER_DRAGON_GROWL, 1.0f, 0.6f);
+            sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+            sound(SoundEvents.TOTEM_USE, 1f, 1f);
+            sound(SoundEvents.GENERIC_EXPLODE.value(), 0.7f, 0.7f);
+            sound(SoundEvents.ANVIL_LAND, 0.5f, 0.5f);
+            totem(mc, 60);
+        });
+        schedule(2700, () -> sound(SoundEvents.RAID_HORN.value(), 1.2f, 0.5f));
+        schedule(3500, () -> { sound(SoundEvents.TOTEM_USE, 1.2f, 0.8f); totem(mc, 40); });
+        fireworks(2900, 16, 600);
+        arpeggio(2400, 10, 90, 0.9f, 0.12f);
+        schedule(3700, () -> sound(SoundEvents.PLAYER_LEVELUP, 0.8f, 1f));
+        schedule(5000, () -> sound(SoundEvents.PLAYER_LEVELUP, 1.0f, 1f));
+    }
+
+    private static void galaxySounds(Minecraft mc) {
+        // Hyperraum-Sprung
+        sound(SoundEvents.PORTAL_TRIGGER, 1.4f, 0.6f);
+        sound(SoundEvents.BEACON_ACTIVATE, 0.5f, 1f);
+        for (int i = 0; i < 8; i++) {
+            float p = 0.6f + i * 0.12f;
+            schedule(i * 230L, () -> sound(SoundEvents.ILLUSIONER_CAST_SPELL, p, 0.4f));
+        }
+        // Schwarzes Loch laedt auf
+        for (int i = 0; i < 9; i++) {
+            float p = 0.6f + i * 0.15f;
+            schedule(2000 + i * 240L, () -> sound(SoundEvents.RESPAWN_ANCHOR_CHARGE, p, 0.8f));
+        }
+        schedule(2000, () -> sound(SoundEvents.TRIAL_SPAWNER_OMINOUS_ACTIVATE, 0.7f, 1f));
+        schedule(3500, () -> sound(SoundEvents.ELDER_GUARDIAN_CURSE, 1.5f, 0.4f));
+        // SUPERNOVA
+        schedule(4200, () -> {
+            sound(SoundEvents.ENDER_DRAGON_DEATH, 1.2f, 0.45f);
+            sound(SoundEvents.END_PORTAL_SPAWN, 1f, 0.9f);
+            sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 0.6f, 0.8f);
+            sound(SoundEvents.GENERIC_EXPLODE.value(), 0.5f, 0.8f);
+            sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1f);
+            sound(SoundEvents.TOTEM_USE, 0.9f, 1f);
+            totem(mc, 80);
+        });
+        schedule(5000, () -> { sound(SoundEvents.TOTEM_USE, 1.1f, 0.8f); totem(mc, 40); });
+        schedule(5800, () -> { sound(SoundEvents.TOTEM_USE, 1.3f, 0.8f); totem(mc, 40); });
+        fireworks(5100, 18, 600);
+        arpeggio(4400, 14, 80, 0.7f, 0.1f);
+        schedule(6000, () -> sound(SoundEvents.PLAYER_LEVELUP, 0.7f, 1f));
+        schedule(7500, () -> sound(SoundEvents.AMETHYST_BLOCK_RESONATE, 1f, 1f));
+    }
+
+    private static void fireworks(long start, int count, long step) {
+        for (int i = 0; i < count; i++) {
+            int idx = i;
+            schedule(start + i * step, () -> {
+                sound(idx % 2 == 0 ? SoundEvents.FIREWORK_ROCKET_LARGE_BLAST : SoundEvents.FIREWORK_ROCKET_BLAST, 0.85f + (idx % 4) * 0.1f, 0.9f);
+                schedule(260, () -> sound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 0.7f));
+            });
         }
     }
 

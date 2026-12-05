@@ -28,11 +28,17 @@ public class DonoConfig {
         public double threshold;
         public String color;
         public String title;
+        public AnimStyle style;
 
         public TierSettings() {}
-        public TierSettings(double threshold, String color, String title) {
-            this.threshold = threshold; this.color = color; this.title = title;
+        public TierSettings(double threshold, String color, String title, AnimStyle style) {
+            this.threshold = threshold; this.color = color; this.title = title; this.style = style;
         }
+
+        public boolean isRainbow() { return color != null && RAINBOW.equalsIgnoreCase(color.trim()); }
+
+        /** Farbe als ARGB; bei "rainbow" abhaengig von der Zeit. */
+        public int color(float timeSeconds) { return parseColor(color, timeSeconds); }
     }
 
     public List<TierSettings> tiers = defaultTiers();
@@ -74,12 +80,13 @@ public class DonoConfig {
 
     public static List<TierSettings> defaultTiers() {
         return new ArrayList<>(List.of(
-                new TierSettings(1, "#55FF77", ""),
-                new TierSettings(10_000, "#FFD23F", ""),
-                new TierSettings(100_000, "#FF8C1A", "GROSSE SPENDE!"),
-                new TierSettings(1_000_000, RAINBOW, "MEGA SPENDE!!!"),
-                new TierSettings(5_000_000, "#FFD700", "ULTRA SPENDE!!!"),
-                new TierSettings(10_000_000, RAINBOW, "LEGENDÄRE SPENDE!!!")));
+                new TierSettings(1, "#55FF77", "", AnimStyle.NONE),
+                new TierSettings(10_000, "#FFD23F", "", AnimStyle.GLOW),
+                new TierSettings(100_000, "#FF8C1A", "GROSSE SPENDE!", AnimStyle.BURST),
+                new TierSettings(1_000_000, RAINBOW, "MEGA SPENDE!!!", AnimStyle.PARTY),
+                new TierSettings(5_000_000, "#FFD700", "JACKPOT!!!", AnimStyle.JACKPOT),
+                new TierSettings(10_000_000, RAINBOW, "LEGENDÄRE SPENDE!!!", AnimStyle.LEGEND),
+                new TierSettings(20_000_000, "#B46CFF", "GOTT-MODUS", AnimStyle.GALAXY)));
     }
 
     public static DonoConfig load() {
@@ -97,19 +104,24 @@ public class DonoConfig {
     }
 
     public void validate() {
-        if (tiers == null || tiers.size() != Donation.Tier.values().length) tiers = defaultTiers();
-        List<TierSettings> def = defaultTiers();
-        for (int i = 0; i < tiers.size(); i++) {
-            TierSettings t = tiers.get(i);
-            if (t == null) { tiers.set(i, def.get(i)); continue; }
-            if (t.color == null) t.color = def.get(i).color;
-            if (t.title == null) t.title = def.get(i).title;
+        if (tiers == null) tiers = new ArrayList<>();
+        tiers.removeIf(java.util.Objects::isNull);
+        // Alte Config (Version 1.1) hatte noch keine Animations-Auswahl -> neue Standard-Stufen
+        boolean old = !tiers.isEmpty() && tiers.stream().allMatch(t -> t.style == null);
+        if (tiers.isEmpty() || old) tiers = defaultTiers();
+        for (TierSettings t : tiers) {
+            if (t.color == null || !isValidColor(t.color)) t.color = "#FFFFFF";
+            if (t.title == null) t.title = "";
+            if (t.style == null) t.style = AnimStyle.NONE;
+            if (t.threshold < 0) t.threshold = 0;
         }
+        tiers.sort(java.util.Comparator.comparingDouble(t -> t.threshold));
         if (patterns == null) patterns = new ArrayList<>();
         if (currency == null) currency = "$";
         animationScale = Mth.clamp(animationScale, 0.5f, 1.5f);
         volume = Mth.clamp(volume, 0f, 1f);
         toastSeconds = Mth.clamp(toastSeconds, 1f, 30f);
+        maxToasts = Mth.clamp(maxToasts, 1, 10);
     }
 
     public void save() {
@@ -121,24 +133,13 @@ public class DonoConfig {
         }
     }
 
-    public TierSettings tier(Donation.Tier t) { return tiers.get(t.ordinal()); }
-
-    public double minAmount() { return tiers.get(0).threshold; }
-
     /** @return hoechste Stufe, deren Grenze erreicht ist, oder null wenn unter der kleinsten. */
-    public Donation.Tier tierFor(double amount) {
-        Donation.Tier best = null;
-        for (Donation.Tier t : Donation.Tier.values()) {
-            if (amount >= tier(t).threshold) best = t;
+    public TierSettings tierFor(double amount) {
+        TierSettings best = null;
+        for (TierSettings t : tiers) {
+            if (amount >= t.threshold && (best == null || t.threshold >= best.threshold)) best = t;
         }
         return best;
-    }
-
-    public boolean isRainbow(Donation.Tier t) { return RAINBOW.equalsIgnoreCase(tier(t).color.trim()); }
-
-    /** Farbe als ARGB; bei "rainbow" abhaengig von der Zeit. */
-    public int color(Donation.Tier t, float timeSeconds) {
-        return parseColor(tier(t).color, timeSeconds);
     }
 
     public static int parseColor(String s, float timeSeconds) {

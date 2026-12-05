@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "donoalert",
   "version": "${version}",
-  "name": "DonoAlert",
+  "name": "SchokoBube's Payment Mod",
   "description": "Zeigt eingehende Zahlungen (/pay) als Alert oben rechts an - und bei grossen Betraegen krasse Animationen.",
   "authors": ["DonoAlert"],
   "license": "MIT",
