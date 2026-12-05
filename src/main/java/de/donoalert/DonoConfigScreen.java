@@ -22,7 +22,7 @@ import java.util.function.DoubleFunction;
 
 public class DonoConfigScreen extends Screen {
     static final String MOD_TITLE = "SchokoBube's Payment Mod";
-    static final String VERSION = "v1.4.0";
+    static final String VERSION = "v1.5.0";
 
     // Schoko-Farben
     static final int GOLD = 0xFFE8B04A, GOLD_LIGHT = 0xFFFFE3A0, CREAM = 0xFFF5E6C8, MUTED = 0xFFB89A78;
@@ -67,6 +67,7 @@ public class DonoConfigScreen extends Screen {
 
     private final long openTime = System.currentTimeMillis();
     private long tabTime = System.currentTimeMillis();
+    private long toggleTime = 0;
 
     private final Screen parent;
     private int tab = 0;
@@ -109,12 +110,23 @@ public class DonoConfigScreen extends Screen {
         if (tab == 0) initTiers(); else if (tab == 1) initGeneral(); else initSocials();
 
         int by = height - 26;
+        int bx = cx - 158;
+        boolean on = cfg().enabled;
+        addRenderableWidget(Button.builder(Component.literal(on ? "§a● Mod: AN" : "§c● Mod: AUS"), b -> {
+            DonoAlertClient.setEnabled(!cfg().enabled);
+            toggleTime = System.currentTimeMillis();
+            rebuildWidgets();
+            showStatus(cfg().enabled ? "Mod ist jetzt AN" : "Mod ist jetzt AUS - Zahlungen werden ignoriert");
+        }).tooltip(Tooltip.create(Component.literal(on
+                ? "Die Mod ist aktiv. Klicken zum Ausschalten.\nDann werden Zahlungen nicht mehr angezeigt."
+                : "Die Mod ist aus. Klicken zum Einschalten.\nTests und Demo funktionieren trotzdem.")))
+                .bounds(bx, by, 76, 20).build());
         addRenderableWidget(Button.builder(Component.literal("▶ Demo"), b -> {
             save();
             onClose();
             DonoAlertClient.playDemo();
         }).tooltip(Tooltip.create(Component.literal("Spielt alle Stufen nacheinander ab")))
-                .bounds(cx - 154, by, 100, 20).build());
+                .bounds(bx + 80, by, 76, 20).build());
         addRenderableWidget(Button.builder(Component.literal("↺ Standard"), b -> {
             if (tab == 0) { cfg().tiers = DonoConfig.defaultTiers(); scroll = 0; }
             else resetGeneral();
@@ -122,9 +134,9 @@ public class DonoConfigScreen extends Screen {
             rebuildWidgets();
             showStatus("Auf Standard zurückgesetzt");
         }).tooltip(Tooltip.create(Component.literal("Setzt diesen Tab auf die Standardwerte zurück")))
-                .bounds(cx - 50, by, 100, 20).build());
+                .bounds(bx + 160, by, 76, 20).build());
         addRenderableWidget(Button.builder(Component.literal("§a✔ Fertig"), b -> onClose())
-                .bounds(cx + 54, by, 100, 20).build());
+                .bounds(bx + 240, by, 76, 20).build());
     }
 
     private void switchTab(int t) {
@@ -489,6 +501,10 @@ public class DonoConfigScreen extends Screen {
             }
         }
 
+        // kurzer Farb-Blitz beim Umschalten
+        float tf = (System.currentTimeMillis() - toggleTime) / 400f;
+        if (tf < 1) g.fill(0, 0, width, height, AlertRenderer.argb((1 - tf) * 0.25f, cfg().enabled ? 0x40FF60 : 0xFF3030));
+
         if (System.currentTimeMillis() < statusUntil) {
             int w = font.width(status) + 16;
             g.fill(width / 2 - w / 2, height - 48, width / 2 + w / 2, height - 34, 0xD0203A18);
@@ -610,6 +626,7 @@ public class DonoConfigScreen extends Screen {
                 float drop = -14 * (1 - AlertRenderer.easeOutBounce(lt));
                 float shine = (float) Math.max(0, Math.cos((t * 2.2f - i * 0.25f) % 6.283f));
                 int col = 0xFF000000 | AlertRenderer.lerpRgb(GOLD & 0xFFFFFF, 0xFFFFFF, (float) Math.pow(shine, 6));
+                if (!cfg().enabled) col = 0xFF000000 | AlertRenderer.lerpRgb(col & 0xFFFFFF, 0x777777, 0.75f);
                 float bob = (float) Math.sin(t * 3 + i * 0.4f) * 0.6f + drop;
                 g.drawString(font, ch, x + 1, (int) (bob + 1), 0xFF3A1E08, false);
                 g.drawString(font, ch, x, (int) bob, col, false);
@@ -619,7 +636,15 @@ public class DonoConfigScreen extends Screen {
         pose.popMatrix();
         String sub = "Spenden-Alerts  •  " + VERSION + "  •  Menü-Taste: K";
         int subA = (int) (AlertRenderer.clamp((open - 0.4f) / 0.4f) * 255);
-        if (subA > 4) g.drawCenteredString(font, sub, width / 2, 28, (subA << 24) | (MUTED & 0xFFFFFF));
+        if (!cfg().enabled) {
+            String msg = "⚠ MOD DEAKTIVIERT - Zahlungen werden ignoriert ⚠";
+            float pulse = 0.6f + 0.4f * (float) Math.sin(t * 4);
+            int w = font.width(msg) + 10;
+            g.fill(width / 2 - w / 2, 26, width / 2 + w / 2, 38, AlertRenderer.argb(0.85f, 0x5A0A0A));
+            g.drawCenteredString(font, msg, width / 2, 28, AlertRenderer.argb(0.7f + 0.3f * pulse, 0xFF7070));
+        } else if (subA > 4) {
+            g.drawCenteredString(font, sub, width / 2, 28, (subA << 24) | (MUTED & 0xFFFFFF));
+        }
     }
 
     private void renderTierCards(GuiGraphics g, float t) {

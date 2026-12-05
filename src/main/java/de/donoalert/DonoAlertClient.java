@@ -85,6 +85,16 @@ public class DonoAlertClient implements ClientModInitializer {
                                         .executes(ctx -> test(ctx, "TestSpieler"))
                                         .then(argument("name", StringArgumentType.word())
                                                 .executes(ctx -> test(ctx, StringArgumentType.getString(ctx, "name"))))))
+                        .then(literal("an").executes(ctx -> {
+                            setEnabled(true);
+                            ctx.getSource().sendFeedback(Component.literal("[DonoAlert] Mod ist jetzt AN").withStyle(ChatFormatting.GREEN));
+                            return 1;
+                        }))
+                        .then(literal("aus").executes(ctx -> {
+                            setEnabled(false);
+                            ctx.getSource().sendFeedback(Component.literal("[DonoAlert] Mod ist jetzt AUS - Zahlungen werden ignoriert").withStyle(ChatFormatting.RED));
+                            return 1;
+                        }))
                         .then(literal("demo").executes(ctx -> { playDemo(); return 1; }))
                         .then(literal("debug").executes(ctx -> {
                             config.debug = !config.debug;
@@ -138,7 +148,19 @@ public class DonoAlertClient implements ClientModInitializer {
         return 1;
     }
 
+    /** Schaltet die ganze Mod an oder aus. */
+    public static void setEnabled(boolean on) {
+        config.enabled = on;
+        config.save();
+        if (!on) {
+            RENDERER.clear();
+            CustomSounds.stopAll();
+            SCHEDULED.clear();
+        }
+    }
+
     private static void onServerMessage(String raw, boolean overlay) {
+        if (!config.enabled) return;
         Object[] res = PARSER.parse(raw);
         if (config.debug) {
             String clean = DonationParser.clean(raw);

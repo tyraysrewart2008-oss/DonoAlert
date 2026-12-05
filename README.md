@@ -8,18 +8,19 @@ Minecraft-Mod für **1.21.11 (Fabric)**. Zeigt eingehende Zahlungen (`/pay`) obe
 
 ## Download
 
-**[DonoAlert-1.4.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.4.0.jar)**
+**[DonoAlert-1.5.0.jar herunterladen](https://github.com/tyraysrewart2008-oss/DonoAlert/raw/main/DonoAlert-1.5.0.jar)**
 
 ## Installation
 
 1. Fabric Loader für 1.21.11 installieren: https://fabricmc.net/use
 2. [Fabric API](https://modrinth.com/mod/fabric-api) für 1.21.11 in den `mods`-Ordner legen.
-3. `DonoAlert-1.4.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
+3. `DonoAlert-1.5.0.jar` in den `mods`-Ordner legen (Windows: `Win + R`, dann `%appdata%\.minecraft\mods`).
 
 ## Einstellungs-Menü
 
 Drück **K** (änderbar unter Optionen › Steuerung › Tastenbelegung › DonoAlert), gib `/donoalert` ein oder öffne es über **Mod Menu**. Dort klickst du bei der Mod auf das Zahnrad.
 
+- **Mod an/aus:** Unten links im Menü schaltet „Mod: AN / AUS“ die ganze Mod ein oder aus. Das geht auch mit `/donoalert an` und `/donoalert aus`.
 - **Stufen & Animationen:** beliebig viele Stufen mit **+ Neue Stufe** anlegen und mit ✕ löschen. Für jede Stufe stellst du den Betrag, die Farbe, den Titel und die **Animation** ein. Mit ▶ testest du die Stufe.
 - **Farbwähler:** ein Farbfeld (oben links weiß, oben rechts die volle Farbe, unten schwarz) mit Farbton-Leiste, Hex-Eingabe, Palette und Regenbogen-Schalter.
 - **Pro Stufe außerdem:** an/aus-Schalter (✔/✕), **Dauer** in Sekunden (leer = automatisch) und ein **eigener Sound** (♪).

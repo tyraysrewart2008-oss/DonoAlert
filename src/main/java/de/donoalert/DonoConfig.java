@@ -72,6 +72,8 @@ public class DonoConfig {
     /** Erlaubter Text VOR der Nachricht (z.B. "[Money] " oder "» "). Schuetzt vor Fake-Nachrichten im Chat. */
     public String allowedPrefixRegex = "[^A-Za-z0-9]{0,8}(?:\\[[^\\]]{1,24}\\][^A-Za-z0-9]{0,4})?";
 
+    /** Haupt-Schalter: false = echte Zahlungen werden ignoriert */
+    public boolean enabled = true;
     public float toastSeconds = 5f;
     public int maxToasts = 5;
     public boolean toastsLeft = false;
